@@ -640,7 +640,7 @@ export function PlannerPage({ onStartFocusTask }: { onStartFocusTask?: () => voi
         title={
           <span className="inline-flex items-center gap-2">
             <CalendarPlus2 className="h-4 w-4 text-primary" />
-            🗓️ Study Planner
+            Study Planner
           </span>
         }
         subtitle="Tasks first. Then schedule and reminders."

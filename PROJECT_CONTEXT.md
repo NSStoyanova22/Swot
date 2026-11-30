@@ -1,6 +1,6 @@
 # SWOT — Study Tracker Project Context
 
-## Project Overview 🎯
+## Project Overview
 Swot is a personal study tracking web application similar to Attenify but with more advanced analytics, productivity insights, and customization.
 
 Goal:
@@ -14,9 +14,9 @@ Single-user mode (no authentication yet).
 
 ---
 
-## Tech Stack 🛠️
+## Tech Stack
 
-### Frontend 💻
+### Frontend
 - React + TypeScript
 - Vite
 - TailwindCSS
@@ -25,36 +25,36 @@ Single-user mode (no authentication yet).
 - React Query (@tanstack/react-query)
 - Theming via CSS variables (pink, purple, dark, minimal)
 
-### Backend ⚙️
+### Backend
 - Node.js + TypeScript
 - Fastify API
 - Prisma ORM
 - MySQL database
 
-### Architecture 🧱
+### Architecture
 - Monorepo structure
   - apps/web → frontend
   - apps/api → backend
 
 ---
 
-## Local Development 🧪
+## Local Development
 
-### Frontend 🌐
+### Frontend
 - http://localhost:5173
 
-### Backend API 🔌
+### Backend API
 - http://localhost:4000
 
-### Database 🗄️
+### Database
 - MySQL local
 - Database: swot_db
 
 ---
 
-## Current Features Implemented ✅
+## Current Features Implemented
 
-### Backend ⚙️
+### Backend
 - Fastify API
 - Prisma schema + migrations
 - Seed data
@@ -65,7 +65,7 @@ Single-user mode (no authentication yet).
   - StudySession
   - Settings
   - DailyTarget
-- Endpoints 🛣️:
+- Endpoints :
   - GET /health
   - GET /me
   - PUT /me/preferences
@@ -137,7 +137,7 @@ Single-user mode (no authentication yet).
   - GET /reports/study.pdf
   - GET /calendar.ics
 
-- Services 🧠:
+- Services :
   - Streak engine with cutoff-aware day boundaries
   - Productivity scoring (daily + weekly trend)
   - Deterministic AI-style insights engine
@@ -151,7 +151,7 @@ Single-user mode (no authentication yet).
   - Heuristic term final detection (term1/term2/year + confidence/debug diagnostics)
   - Persistent ignored-subject preferences for Shkolo imports
 
-### Frontend 🎨
+### Frontend
 - App layout (left sidebar + top header + main content)
 - Collapsible sidebar
 - Command palette (Cmd/Ctrl+K)
@@ -165,33 +165,33 @@ Single-user mode (no authentication yet).
 - Evidence deep-link system (dashboard tile -> evidence section via smooth scroll or cross-page anchor hash)
 - Anchor-highlight pulse animation for deep-linked evidence blocks
 
-### Product Features ✨
-- Dashboard with analytics tiles, charts, streak heatmap, and prediction card 📊
+### Product Features
+- Dashboard with analytics tiles, charts, streak heatmap, and prediction card
 - Clickable dashboard tiles that deep-link to evidence sections (same page or Insights page) without extra buttons
 - Evidence-section IDs and temporary pulse highlight on deep-link landing
-- Sessions table + log/edit flow with optimistic updates 📝
-- Pomodoro timer + manual study timer + adaptive duration recommendation ⏱️
-- Focus sounds panel (white noise, rain, cafe, brown noise, optional YouTube lo-fi) 🎧
-- Courses and activities CRUD with color chips 🎓
+- Sessions table + log/edit flow with optimistic updates
+- Pomodoro timer + manual study timer + adaptive duration recommendation
+- Focus sounds panel (white noise, rain, cafe, brown noise, optional YouTube lo-fi)
+- Courses and activities CRUD with color chips
 - Courses page: right-panel course selector (shadcn Select) synced with left course list and persisted selected course (`swot-selected-course-id`)
-- Calendar monthly view + day details + add/edit sessions 📅
-- Achievements page (earned vs locked states) and medals logic 🏅
-- Insights page with lock state (< 5 sessions) and analytics cards 🔍
-- Distraction tracking + distraction analytics 🚫
-- Study planner with planned vs actual tracking 🗓️
-- Rich text/markdown notes support and search 📓
-- Global search across sessions/courses/notes 🔎
-- iCal feed export and PDF study report export 📤
-- Dashboard customization (drag/drop widgets and persisted layout) 🧩
-- Shkolo PDF import with review table (editable extracted subject, course matching, finals/current grade controls) 📄
-- Inline course creation during Shkolo review (create + assign from row) ➕
-- Row removal/ignore during import with counters (parsed/removed/skipped/ready) 🧹
-- “Always ignore this subject” support persisted in user preferences and auto-filtered on future imports 🚫
-- Import metadata persisted on created grade items (`importType`, `fileName`, `importedAt`) 🏷️
+- Calendar monthly view + day details + add/edit sessions
+- Achievements page (earned vs locked states) and medals logic
+- Insights page with lock state (< 5 sessions) and analytics cards
+- Distraction tracking + distraction analytics
+- Study planner with planned vs actual tracking
+- Rich text/markdown notes support and search
+- Global search across sessions/courses/notes
+- iCal feed export and PDF study report export
+- Dashboard customization (drag/drop widgets and persisted layout)
+- Shkolo PDF import with review table (editable extracted subject, course matching, finals/current grade controls)
+- Inline course creation during Shkolo review (create + assign from row)
+- Row removal/ignore during import with counters (parsed/removed/skipped/ready)
+- “Always ignore this subject” support persisted in user preferences and auto-filtered on future imports
+- Import metadata persisted on created grade items (`importType`, `fileName`, `importedAt`)
 
 ---
 
-## Recently Updated (March 2026) 🆕
+## Recently Updated (March 2026)
 - Dashboard tile deep-linking:
   - `Today/Week/Month Minutes` -> `Time Analysis` evidence block
   - `Productivity` -> `Weekly Productivity Trend` evidence block
@@ -207,7 +207,7 @@ Single-user mode (no authentication yet).
 
 ---
 
-## Features Implemented From Prompt System 📌
+## Features Implemented From Prompt System
 Completed prompts:
 1 — Monorepo setup (manual)
 2 — Web base UI + theme
@@ -243,8 +243,8 @@ Completed prompts:
 32 — Study report PDF export
 
 ---
-    
-## Next Planned Features 🚀
+
+## Next Planned Features
 - Mobile responsiveness
 - Deployment
 - Authentication / multi-user mode
@@ -253,7 +253,7 @@ Completed prompts:
 
 ---
 
-## Data Rules 📐
+## Data Rules
 - Store timestamps in UTC
 - Apply user cutoffTime when grouping sessions
 - Prisma manages schema migrations
@@ -261,7 +261,7 @@ Completed prompts:
 
 ---
 
-## Important Decisions 🧭
+## Important Decisions
 - Single-user mode first (no auth)
 - API-first architecture
 - Pink theme default
@@ -270,5 +270,5 @@ Completed prompts:
 
 ---
 
-## Current Goal 🏁
+## Current Goal
 Stabilize advanced features, improve reliability/performance, and prepare for production deployment.

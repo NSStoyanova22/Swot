@@ -19,7 +19,7 @@ export type UiPreferences = {
 
 export const defaultUiPreferences: UiPreferences = {
   workspaceName: "Study Hub",
-  avatar: "✨",
+  avatar: "S",
   accentColor: "#3b82f6",
   dashboardBackground:
     "radial-gradient(circle at 0% 0%, rgba(219, 234, 254, 0.7), transparent 38%), radial-gradient(circle at 95% 10%, rgba(224, 242, 254, 0.7), transparent 34%)",
@@ -48,7 +48,7 @@ export async function ensurePersonalizationTable() {
     CREATE TABLE IF NOT EXISTS user_ui_preferences (
       user_id VARCHAR(191) NOT NULL PRIMARY KEY,
       workspace_name VARCHAR(120) NOT NULL DEFAULT 'Study Hub',
-      avatar VARCHAR(32) NOT NULL DEFAULT '✨',
+      avatar VARCHAR(32) NOT NULL DEFAULT 'S',
       accent_color VARCHAR(16) NOT NULL DEFAULT '#3b82f6',
       dashboard_background TEXT NULL,
       theme_preset VARCHAR(32) NOT NULL DEFAULT 'system',
@@ -86,7 +86,7 @@ export async function getUiPreferences(userId: string): Promise<UiPreferences> {
     row.dashboard_background === legacyDefaultBackground;
   return {
     workspaceName: row.workspace_name || defaultUiPreferences.workspaceName,
-    avatar: row.avatar || defaultUiPreferences.avatar,
+    avatar: sanitizeAvatar(row.avatar),
     accentColor: isLegacyDefault ? defaultUiPreferences.accentColor : row.accent_color || defaultUiPreferences.accentColor,
     dashboardBackground:
       isLegacyDefault ? defaultUiPreferences.dashboardBackground : row.dashboard_background || defaultUiPreferences.dashboardBackground,
@@ -111,6 +111,7 @@ export async function upsertUiPreferences(
     ...current,
     ...Object.fromEntries(Object.entries(prefs).filter(([, value]) => value !== undefined)),
   };
+  next.avatar = sanitizeAvatar(next.avatar);
 
   await prisma.$executeRaw`
     INSERT INTO user_ui_preferences (
@@ -137,4 +138,8 @@ export async function upsertUiPreferences(
   `;
 
   return getUiPreferences(userId);
+}
+
+function sanitizeAvatar(value: string) {
+  return value.replace(/(?:\p{Regional_Indicator}{2}|[0-9#*]\uFE0F?\u20E3|\p{Extended_Pictographic}(?:\uFE0F|\uFE0E)?\p{Emoji_Modifier}?(?:\u200D\p{Extended_Pictographic}(?:\uFE0F|\uFE0E)?\p{Emoji_Modifier}?)*)/gu, "").trim().slice(0, 8) || "S";
 }

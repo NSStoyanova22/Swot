@@ -208,7 +208,7 @@ export function CoursesPage() {
   return (
     <PageContainer>
       <PageHeader
-        title="📚 Courses"
+        title="Courses"
         subtitle="Create, rename, and manage your course catalog and activities."
         actions={selectedCourse ? <Badge variant="outline">{selectedActivities.length} activities in {selectedCourse.name}</Badge> : null}
       />
@@ -218,7 +218,7 @@ export function CoursesPage() {
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <BookOpen className="h-4 w-4 text-primary" />
-            📚 Courses
+            Courses
           </CardTitle>
           <CardDescription>Create, rename, and manage your course catalog.</CardDescription>
         </CardHeader>

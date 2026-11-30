@@ -197,11 +197,11 @@ function createCafeEngine(context: AudioContext, initialVolume: number): SoundEn
 }
 
 const soundOptions: Array<{ id: FocusSoundId; label: string }> = [
-  { id: 'white', label: '🤍 White noise' },
-  { id: 'rain', label: '🌧️ Rain' },
-  { id: 'cafe', label: '☕ Cafe ambience' },
-  { id: 'brown', label: '🟤 Brown noise' },
-  { id: 'youtube', label: '🎧 YouTube lo-fi' },
+  { id: 'white', label: 'White noise' },
+  { id: 'rain', label: 'Rain' },
+  { id: 'cafe', label: 'Cafe ambience' },
+  { id: 'brown', label: 'Brown noise' },
+  { id: 'youtube', label: 'YouTube lo-fi' },
 ]
 
 export function FocusSoundsPanel() {
@@ -273,7 +273,7 @@ export function FocusSoundsPanel() {
     <Card className="w-full shadow-soft">
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
-          🎵 Focus Sounds
+          Focus Sounds
         </CardTitle>
         <CardDescription>
           Stay in flow with gentle ambience. Sounds are lazy-loaded on first play.

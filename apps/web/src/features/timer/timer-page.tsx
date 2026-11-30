@@ -851,7 +851,7 @@ export function TimerPage({ startFocusSignal = 0 }: { startFocusSignal?: number 
             <CardHeader className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <CardTitle className="text-2xl md:text-3xl">🍅 Immersive Pomodoro</CardTitle>
+                  <CardTitle className="text-2xl md:text-3xl">Immersive Pomodoro</CardTitle>
                   <CardDescription>Premium focus experience with adaptive timing and smooth transitions.</CardDescription>
                 </div>
                 <div className="flex items-center gap-2">
@@ -952,7 +952,7 @@ export function TimerPage({ startFocusSignal = 0 }: { startFocusSignal?: number 
             <CardHeader>
               <CardTitle className="flex items-center gap-2 text-lg">
                 <Clock3 className="h-4 w-4 text-primary" />
-                ⏱️ Manual Study Session
+                Manual Study Session
               </CardTitle>
               <CardDescription>Track real time and save as a session whenever you finish.</CardDescription>
             </CardHeader>
@@ -1017,7 +1017,7 @@ export function TimerPage({ startFocusSignal = 0 }: { startFocusSignal?: number 
             <CardContent>
               <div className="rounded-xl border border-border/70 bg-background/65 p-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <p className="text-sm font-semibold">🧠 Adaptive focus recommendation</p>
+                  <p className="text-sm font-semibold">Adaptive focus recommendation</p>
                   <button
                     type="button"
                     className="inline-flex items-center gap-1 text-xs text-muted-foreground transition-colors hover:text-foreground"

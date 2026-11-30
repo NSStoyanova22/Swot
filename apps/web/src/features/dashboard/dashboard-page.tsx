@@ -656,7 +656,7 @@ export function DashboardPage({
   const widgetContent: Record<WidgetId, ReactNode> = {
     today: (
       <Tile
-        title="📅 Today Minutes"
+        title="Today Minutes"
         value={formatMinutes(metrics.todayMinutes)}
         description={`Target: ${formatMinutes(todayTarget)}`}
         icon={Timer}
@@ -676,7 +676,7 @@ export function DashboardPage({
     ),
     week: (
       <Tile
-        title="🗓️ Week Minutes"
+        title="Week Minutes"
         value={formatMinutes(metrics.weekMinutes)}
         description="Monday to today"
         icon={CalendarDays}
@@ -685,7 +685,7 @@ export function DashboardPage({
     ),
     month: (
       <Tile
-        title="📆 Month Minutes"
+        title="Month Minutes"
         value={formatMinutes(metrics.monthMinutes)}
         description="Current month total"
         icon={Goal}
@@ -694,7 +694,7 @@ export function DashboardPage({
     ),
     streak: (
       <Tile
-        title="🔥 Streak"
+        title="Streak"
         value={`${streak?.currentStreak ?? 0} day${(streak?.currentStreak ?? 0) === 1 ? '' : 's'}`}
         description={`Longest: ${streak?.longestStreak ?? 0} • Missed: ${streak?.missedDays ?? 0}`}
         icon={Flame}
@@ -702,7 +702,7 @@ export function DashboardPage({
     ),
     productivity: (
       <Tile
-        title="⚡ Productivity"
+        title="Productivity"
         value={`${productivityQuery.data?.todayScore ?? 0}/100`}
         description={`Weekly avg: ${Math.round(productivityQuery.data?.weeklyAverage ?? 0)}`}
         icon={Goal}
@@ -724,7 +724,7 @@ export function DashboardPage({
     ),
     prediction: (
       <Tile
-        title="🔮 Tomorrow Prediction"
+        title="Tomorrow Prediction"
         value={formatMinutes(predictionQuery.data?.predictedMinutes ?? 0)}
         description={`Study probability: ${Math.round((predictionQuery.data?.studyProbability ?? 0) * 100)}%`}
         icon={Sparkles}
@@ -749,7 +749,7 @@ export function DashboardPage({
     ),
     medals: (
       <Tile
-        title="🏅 Medals"
+        title="Medals"
         value={`${metrics.medals.gold + metrics.medals.silver + metrics.medals.bronze}`}
         description="Daily performance awards"
         icon={Award}
@@ -774,7 +774,7 @@ export function DashboardPage({
         className={cn('h-full min-w-0 shadow-soft', tileDeepLinks.focusInsights && 'dashboard-widget')}
       >
         <CardHeader>
-          <CardTitle>🎯 Focus Insights</CardTitle>
+          <CardTitle>Focus Insights</CardTitle>
           <CardDescription>
             Distractions in the last {distractionQuery.data?.days ?? 30} days.
           </CardDescription>
@@ -817,7 +817,7 @@ export function DashboardPage({
         <CardHeader>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <CardTitle>🟪 Study Heatmap</CardTitle>
+              <CardTitle>Study Heatmap</CardTitle>
               <CardDescription>
                 GitHub-style year view. Hover cells for minutes and sessions.
               </CardDescription>
@@ -906,7 +906,7 @@ export function DashboardPage({
         )}
       >
         <CardHeader>
-          <CardTitle>📈 Weekly Productivity Trend</CardTitle>
+          <CardTitle>Weekly Productivity Trend</CardTitle>
           <CardDescription>
             Score drivers: target {productivityQuery.data?.explanation.targetCompletion ?? 0}, consistency{' '}
             {productivityQuery.data?.explanation.consistency ?? 0}, session length{' '}
@@ -969,7 +969,7 @@ export function DashboardPage({
         className={cn('h-full min-w-0 shadow-soft', tileDeepLinks.courseChart && 'dashboard-widget')}
       >
         <CardHeader>
-          <CardTitle>📚 Minutes by Course</CardTitle>
+          <CardTitle>Minutes by Course</CardTitle>
           <CardDescription>Distribution of focused time across your subjects.</CardDescription>
         </CardHeader>
         <CardContent className="h-[320px] min-w-0">
@@ -1010,7 +1010,7 @@ export function DashboardPage({
         )}
       >
         <CardHeader>
-          <CardTitle>⏰ Time Analysis</CardTitle>
+          <CardTitle>Time Analysis</CardTitle>
           <CardDescription>Minutes by day of week based on your logged sessions.</CardDescription>
         </CardHeader>
         <CardContent className="h-[320px] min-w-0">

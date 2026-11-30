@@ -73,7 +73,7 @@ const defaultForm: UpdatePreferencesDto = {
   targets: weekdayOrder.map(({ weekday }) => ({ weekday, targetMinutes: 90 })),
   uiPreferences: {
     workspaceName: 'Study Hub',
-    avatar: '✨',
+    avatar: 'S',
     accentColor: '#3b82f6',
     dashboardBackground:
       'radial-gradient(circle at 0% 0%, rgba(219, 234, 254, 0.7), transparent 38%), radial-gradient(circle at 95% 10%, rgba(224, 242, 254, 0.7), transparent 34%)',
@@ -146,7 +146,7 @@ export function SettingsPage() {
   const [showDebug, setShowDebug] = useState(false)
   useUiPersonalization({
     workspaceName: form.uiPreferences?.workspaceName ?? 'Swot',
-    avatar: form.uiPreferences?.avatar ?? '✨',
+    avatar: form.uiPreferences?.avatar ?? 'S',
     accentColor: form.uiPreferences?.accentColor ?? '#3b82f6',
     dashboardBackground:
       form.uiPreferences?.dashboardBackground ??
@@ -1080,11 +1080,11 @@ export function SettingsPage() {
                     ...current,
                     uiPreferences: {
                       ...current.uiPreferences,
-                      avatar: event.target.value.slice(0, 8),
+                      avatar: event.target.value.replace(/(?:\p{Regional_Indicator}{2}|[0-9#*]\uFE0F?\u20E3|\p{Extended_Pictographic}(?:\uFE0F|\uFE0E)?\p{Emoji_Modifier}?(?:\u200D\p{Extended_Pictographic}(?:\uFE0F|\uFE0E)?\p{Emoji_Modifier}?)*)/gu, '').slice(0, 8),
                     },
                   }))
                 }
-                placeholder="✨"
+                placeholder="Initials"
               />
             </label>
             <label className="space-y-1.5">
@@ -1225,11 +1225,11 @@ export function SettingsPage() {
                   })
                 }
               >
-                <option value="white">🤍 White noise</option>
-                <option value="rain">🌧️ Rain</option>
-                <option value="cafe">☕ Cafe ambience</option>
-                <option value="brown">🟤 Brown noise</option>
-                <option value="youtube">🎧 YouTube lo-fi</option>
+                <option value="white">White noise</option>
+                <option value="rain">Rain</option>
+                <option value="cafe">Cafe ambience</option>
+                <option value="brown">Brown noise</option>
+                <option value="youtube">YouTube lo-fi</option>
               </select>
             </label>
             <label className="space-y-1.5">

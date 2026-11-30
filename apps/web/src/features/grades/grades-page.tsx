@@ -2092,7 +2092,7 @@ export function GradesPage() {
                         }
                         disabled={addRecommendationToPlannerMutation.isPending}
                       >
-                        ➕ Add {item.recommendedMinutes} min to plan
+                        Add {item.recommendedMinutes} min to plan
                       </Button>
                     ) : null}
                     <div className="mt-2 flex flex-wrap gap-1.5">

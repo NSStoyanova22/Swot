@@ -103,7 +103,7 @@ async function main() {
     });
   }
 
-  console.log("Seeded ✅");
+  console.log("Seeded ");
 }
 
 main()

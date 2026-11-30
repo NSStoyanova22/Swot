@@ -1,4 +1,4 @@
-# 🧠 SWOT: An analytics-driven study planner and productivity tracker
+# SWOT: An analytics-driven study planner and productivity tracker
 
 [![Monorepo](https://img.shields.io/badge/Monorepo-pnpm-0f766e?style=for-the-badge)](https://pnpm.io/)
 [![Frontend](https://img.shields.io/badge/Web-React%20%2B%20TypeScript-2563eb?style=for-the-badge)](https://react.dev/)
@@ -6,8 +6,8 @@
 [![Database](https://img.shields.io/badge/Database-Neon%2FPostgreSQL-336791?style=for-the-badge)](https://neon.tech/)
 
 > If you can’t measure it, you can’t improve it.
-> 
-### 🌐 Live Demo - 🔗 https://swot-deployment-web.vercel.app
+>
+### Live Demo - https://swot-deployment-web.vercel.app
 
 #### SWOT is a study planner built to do more than count hours. It tracks sessions, grades, tasks, and focus habits so students can see how they study, where they struggle, and what to do next.
 
@@ -128,7 +128,7 @@ Web: `http://localhost:5173`
 
 API: `http://localhost:4000`
 
-## ☁️ Deployment
+## Deployment
 
 * Frontend: Vercel
 * Backend: Render

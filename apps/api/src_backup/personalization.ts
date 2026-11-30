@@ -19,7 +19,7 @@ export type UiPreferences = {
 
 export const defaultUiPreferences: UiPreferences = {
   workspaceName: "Study Hub",
-  avatar: "✨",
+  avatar: "S",
   accentColor: "#e11d77",
   dashboardBackground:
     "radial-gradient(circle at 0% 0%, rgba(253, 220, 229, 0.7), transparent 38%), radial-gradient(circle at 95% 10%, rgba(252, 231, 243, 0.7), transparent 34%)",
@@ -44,7 +44,7 @@ export async function ensurePersonalizationTable() {
     CREATE TABLE IF NOT EXISTS user_ui_preferences (
       user_id VARCHAR(191) NOT NULL PRIMARY KEY,
       workspace_name VARCHAR(120) NOT NULL DEFAULT 'Study Hub',
-      avatar VARCHAR(32) NOT NULL DEFAULT '✨',
+      avatar VARCHAR(32) NOT NULL DEFAULT 'S',
       accent_color VARCHAR(16) NOT NULL DEFAULT '#e11d77',
       dashboard_background TEXT NULL,
       theme_preset VARCHAR(32) NOT NULL DEFAULT 'soft-rose',

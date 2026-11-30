@@ -209,7 +209,7 @@ function WorkspaceApp({ authSession, onLogout }: { authSession: AuthSession; onL
 
   const syncBadgeVariant = sync.pendingCount > 0 ? 'secondary' : 'outline'
   const workspaceName = meQuery.data?.uiPreferences?.workspaceName || 'Swot'
-  const avatar = meQuery.data?.uiPreferences?.avatar || '✨'
+  const avatar = meQuery.data?.uiPreferences?.avatar || 'S'
 
   const renderActivePage = () => {
     if (activeNav === 'Settings') return (
@@ -380,7 +380,7 @@ function WorkspaceApp({ authSession, onLogout }: { authSession: AuthSession; onL
                   setStartTimerSignal((current) => current + 1)
                 }}
               >
-                ▶️ Start Timer
+                Start Timer
               </Button>
               <Button variant="outline" size="icon" onClick={() => setShortcutsOpen(true)} aria-label="Show shortcuts">
                 ?
@@ -407,7 +407,7 @@ function WorkspaceApp({ authSession, onLogout }: { authSession: AuthSession; onL
       <Dialog open={shortcutsOpen} onOpenChange={setShortcutsOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>⌨️ Keyboard Shortcuts</DialogTitle>
+            <DialogTitle>Keyboard Shortcuts</DialogTitle>
             <DialogDescription>Use shortcuts to move faster across the app.</DialogDescription>
           </DialogHeader>
           <div className="mt-3 space-y-2 rounded-lg border border-border/70 bg-background/70 p-3 text-sm">
