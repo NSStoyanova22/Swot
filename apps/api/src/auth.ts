@@ -1,16 +1,50 @@
-import { randomBytes, createHash } from "node:crypto";
+import { randomBytes, createHash, timingSafeEqual } from "node:crypto";
 import type { FastifyInstance } from "fastify";
+import { argon2id } from "hash-wasm";
 import { prisma } from "./db.js";
 
 const COOKIE_NAME = "swot_session";
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const TOKEN_BYTES = 32;
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-let argon2Promise: Promise<typeof import("argon2")> | undefined;
+const ARGON2_MEMORY_KIB = 19_456;
+const ARGON2_ITERATIONS = 2;
+const ARGON2_PARALLELISM = 1;
+const ARGON2_HASH_LENGTH = 32;
 
-function getArgon2() {
-  argon2Promise ??= import("argon2");
-  return argon2Promise;
+export async function hashPassword(password: string) {
+  return argon2id({
+    password,
+    salt: randomBytes(16),
+    memorySize: ARGON2_MEMORY_KIB,
+    iterations: ARGON2_ITERATIONS,
+    parallelism: ARGON2_PARALLELISM,
+    hashLength: ARGON2_HASH_LENGTH,
+    outputType: "encoded",
+  });
+}
+
+function decodeHashPart(value: string) {
+  return new Uint8Array(Buffer.from(value, "base64"));
+}
+
+export async function verifyPassword(passwordHash: string, password: string) {
+  try {
+    const parts = passwordHash.split("$");
+    const [, algorithm, version, rawParameters, rawSalt, rawDigest] = parts;
+    if (parts.length !== 6 || algorithm !== "argon2id" || version !== "v=19" || !rawParameters || !rawSalt || !rawDigest) return false;
+    const parameters = new Map(rawParameters.split(",").map((entry) => entry.split("=") as [string, string]));
+    const memorySize = Number(parameters.get("m"));
+    const iterations = Number(parameters.get("t"));
+    const parallelism = Number(parameters.get("p"));
+    const salt = decodeHashPart(rawSalt);
+    const expected = decodeHashPart(rawDigest);
+    if (!Number.isSafeInteger(memorySize) || !Number.isSafeInteger(iterations) || !Number.isSafeInteger(parallelism) || salt.length === 0 || expected.length === 0) return false;
+    const actual = new Uint8Array(await argon2id({ password, salt, memorySize, iterations, parallelism, hashLength: expected.length, outputType: "binary" }));
+    return actual.length === expected.length && timingSafeEqual(Buffer.from(actual), Buffer.from(expected));
+  } catch {
+    return false;
+  }
 }
 
 function normalizeEmail(value: unknown) {
@@ -38,7 +72,8 @@ async function createSession(userId: string) {
 
 export async function authRoutes(app: FastifyInstance, options: { allowedOrigins?: string[]; secureCookies?: boolean } = {}) {
   const allowedOrigins = options.allowedOrigins ?? (process.env.CORS_ORIGIN ?? "").split(",").map((value) => value.trim()).filter(Boolean);
-  const cookieOptions = { httpOnly: true, secure: options.secureCookies ?? process.env.NODE_ENV === "production", sameSite: "lax" as const, path: "/" };
+  const secureCookies = options.secureCookies ?? process.env.NODE_ENV === "production";
+  const cookieOptions = { httpOnly: true, secure: secureCookies, sameSite: secureCookies ? "none" as const : "lax" as const, path: "/" };
   const originAllowed = (req: { headers: Record<string, unknown> }) => {
     const origin = req.headers.origin;
     return typeof origin !== "string" || allowedOrigins.includes(origin);
@@ -51,8 +86,7 @@ export async function authRoutes(app: FastifyInstance, options: { allowedOrigins
       return reply.code(400).send({ error: "Provide a valid email and a password between 12 and 1024 characters." });
     }
     const name = typeof body.name === "string" && body.name.trim() ? body.name.trim().slice(0, 100) : email;
-    const argon2 = await getArgon2();
-    const passwordHash = await argon2.hash(body.password, { type: argon2.argon2id, memoryCost: 19456, timeCost: 2, parallelism: 1 });
+    const passwordHash = await hashPassword(body.password);
     try {
       const user = await prisma.user.create({ data: { email, name, passwordHash } });
       const session = await createSession(user.id);
@@ -72,7 +106,7 @@ export async function authRoutes(app: FastifyInstance, options: { allowedOrigins
     const email = normalizeEmail(body?.email);
     const user = email ? await prisma.user.findUnique({ where: { email } }) : null;
     const valid = user?.passwordHash && typeof body?.password === "string"
-      ? await (await getArgon2()).verify(user.passwordHash, body.password).catch(() => false)
+      ? await verifyPassword(user.passwordHash, body.password)
       : false;
     if (!user || !valid) return reply.code(401).send({ error: "Invalid email or password." });
     const session = await createSession(user.id);

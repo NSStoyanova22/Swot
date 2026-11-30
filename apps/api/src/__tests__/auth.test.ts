@@ -4,7 +4,7 @@ import Fastify from "fastify";
 import cookie from "@fastify/cookie";
 import cors from "@fastify/cors";
 import { createHash } from "node:crypto";
-import { authRoutes } from "../auth.js";
+import { authRoutes, verifyPassword } from "../auth.js";
 import { prisma } from "../db.js";
 
 const prefix = `auth-test-${Date.now()}-`;
@@ -35,7 +35,8 @@ test("email/password auth lifecycle and session security", async (t) => {
   const stored = await prisma.user.findUniqueOrThrow({ where: { email } });
   assert.notEqual(stored.passwordHash, "correct horse battery staple");
   assert.ok(stored.passwordHash?.startsWith("$argon2id$"));
-  assert.equal(await (await import("argon2")).default.verify(stored.passwordHash!, "correct horse battery staple"), true);
+  assert.equal(await verifyPassword(stored.passwordHash!, "correct horse battery staple"), true);
+  assert.equal(await verifyPassword(stored.passwordHash!, "wrong password"), false);
   const digest = createHash("sha256").update(token).digest("hex");
   assert.ok(await prisma.authSession.findUnique({ where: { tokenHash: digest } }));
   assert.equal(await prisma.authSession.findUnique({ where: { tokenHash: token } }), null);
@@ -46,7 +47,7 @@ test("email/password auth lifecycle and session security", async (t) => {
   assert.equal(login.statusCode, 200);
   const loginCookie = login.headers["set-cookie"] as string;
   assert.match(loginCookie, /HttpOnly/i);
-  assert.match(loginCookie, /SameSite=Lax/i);
+  assert.match(loginCookie, /SameSite=None/i);
   assert.match(loginCookie, /; Secure/i);
   assert.match(loginCookie, /Expires=/i);
   const badLogin = await app.inject({ method: "POST", url: "/auth/login", payload: { email, password: "wrong password" } });
