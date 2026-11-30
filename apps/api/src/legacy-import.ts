@@ -141,7 +141,7 @@ export async function importLegacyData(sourceUserId: string, targetUserId: strin
       moved[table] = Number(result);
     }
     return { sourceUserId, targetUserId, moved };
-  });
+  }, { timeout: 120_000 });
 }
 
 export async function mergeLegacyData(sourceUserId: string, targetUserId: string) {
@@ -205,5 +205,5 @@ export async function mergeLegacyData(sourceUserId: string, targetUserId: string
       moved[table] = Number(result);
     }
     return { sourceUserId, targetUserId, moved, clearedDerived };
-  });
+  }, { timeout: 120_000 });
 }
