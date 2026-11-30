@@ -1,6 +1,7 @@
 import Fastify from "fastify";
 import cors from "@fastify/cors";
 import multipart from "@fastify/multipart";
+import cookie from "@fastify/cookie";
 import "dotenv/config";
 import { ensureAchievementsTable, recomputeAndStoreAchievements } from "./achievements.js";
 import { getAnalyticsPrediction } from "./analytics-prediction.js";
@@ -24,8 +25,11 @@ import { ensurePersonalizationTable, getUiPreferences, normalizeThemePreset, ups
 import { ensureProductivityTables, getProductivityOverview, recomputeAndStoreProductivity } from "./productivity.js";
 import { generateStudyReportPdf } from "./reports.js";
 import { routes } from "./routes.js";
+import { authRoutes } from "./auth.js";
+import { getCurrentUserId, registerAuthenticationGuard } from "./request-identity.js";
 import { ensureStreakTables, getStreakOverview, recomputeAndStoreStreak } from "./streak.js";
 import { ensureAdaptiveTimerTables, getAdaptiveEnabled, getTimerRecommendation, setAdaptiveEnabled } from "./timer-adaptive.js";
+import { ensureLegacyImportTable, getLegacyImportStatus, importLegacyData, LEGACY_USER_ID } from "./legacy-import.js";
 
 const app = Fastify({ logger: true });
 
@@ -43,7 +47,10 @@ await app.register(cors, {
   origin: corsOriginOption as never,
   methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
   allowedHeaders: ["Content-Type", "Authorization"],
+  credentials: true,
 });
+await app.register(cookie);
+registerAuthenticationGuard(app);
 await app.register(multipart, {
   limits: {
     fileSize: 10 * 1024 * 1024,
@@ -59,10 +66,10 @@ await ensureStudyOrganizationTables();
 await ensurePersonalizationTable();
 await ensureAdaptiveTimerTables();
 await ensureGradesTables();
+await ensureLegacyImportTable();
 
 app.get("/health", async () => ({ ok: true, name: "Swot API" }));
-
-const USER_ID = "swot-user";
+await app.register(authRoutes, { allowedOrigins: corsOrigins, secureCookies: process.env.NODE_ENV === "production" });
 
 function escapeIcsText(value: string) {
   return value
@@ -84,16 +91,16 @@ function toIcsDateUtc(date: Date) {
 
 app.get("/me", async () => {
   const me = await prisma.user.findUnique({
-    where: { id: USER_ID },
+    where: { id: getCurrentUserId() },
     include: { settings: true, targets: true },
   });
   if (!me) return me;
 
-  const adaptiveEnabled = await getAdaptiveEnabled(USER_ID);
-  const uiPreferences = await getUiPreferences(USER_ID);
-  const ignoredShkoloSubjects = await getIgnoredShkoloSubjects(USER_ID);
-  const riskSettings = await getGradeRiskSettings(USER_ID);
-  const celebrationSettings = await getCelebrationSettings(USER_ID);
+  const adaptiveEnabled = await getAdaptiveEnabled(getCurrentUserId());
+  const uiPreferences = await getUiPreferences(getCurrentUserId());
+  const ignoredShkoloSubjects = await getIgnoredShkoloSubjects(getCurrentUserId());
+  const riskSettings = await getGradeRiskSettings(getCurrentUserId());
+  const celebrationSettings = await getCelebrationSettings(getCurrentUserId());
   return {
     ...me,
     settings: me.settings
@@ -109,38 +116,51 @@ app.get("/me", async () => {
   };
 });
 
+app.get("/legacy-import/status", async () => getLegacyImportStatus(getCurrentUserId()));
+
+app.post("/legacy-import", async (_req, reply) => {
+  try {
+    const result = await importLegacyData(LEGACY_USER_ID, getCurrentUserId());
+    return reply.code(201).send(result);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Legacy import failed.";
+    const statusCode = message.includes("already") || message.includes("already contains") ? 409 : 400;
+    return reply.code(statusCode).send({ error: message });
+  }
+});
+
 app.get("/achievements", async () => {
-  return recomputeAndStoreAchievements(USER_ID);
+  return recomputeAndStoreAchievements(getCurrentUserId());
 });
 
 app.get("/streak", async () => {
-  return getStreakOverview(USER_ID);
+  return getStreakOverview(getCurrentUserId());
 });
 
 app.get("/productivity", async () => {
-  return getProductivityOverview(USER_ID);
+  return getProductivityOverview(getCurrentUserId());
 });
 
 app.get("/timer/recommendation", async () => {
-  return getTimerRecommendation(USER_ID);
+  return getTimerRecommendation(getCurrentUserId());
 });
 
 app.get("/distractions/analytics", async (req) => {
   const query = req.query as { days?: string };
   const days = query.days ? Number(query.days) : 30;
-  return getDistractionAnalytics(USER_ID, days);
+  return getDistractionAnalytics(getCurrentUserId(), days);
 });
 
 app.get("/analytics/insights", async () => {
-  return getAnalyticsInsights(USER_ID);
+  return getAnalyticsInsights(getCurrentUserId());
 });
 
 app.get("/analytics/prediction", async () => {
-  return getAnalyticsPrediction(USER_ID);
+  return getAnalyticsPrediction(getCurrentUserId());
 });
 
 app.get("/reports/study.pdf", async (_req, reply) => {
-  const bytes = await generateStudyReportPdf(USER_ID);
+  const bytes = await generateStudyReportPdf(getCurrentUserId());
   reply
     .header("Content-Type", "application/pdf")
     .header("Content-Disposition", 'attachment; filename="swot-study-report.pdf"')
@@ -149,7 +169,7 @@ app.get("/reports/study.pdf", async (_req, reply) => {
 
 app.get("/calendar.ics", async (_req, reply) => {
   const sessions = await prisma.studySession.findMany({
-    where: { userId: USER_ID },
+    where: { userId: getCurrentUserId() },
     include: { course: true, activity: true },
     orderBy: { startTime: "asc" },
   });
@@ -333,7 +353,7 @@ app.put("/me/preferences", async (req, reply) => {
 
   await prisma.$transaction(async (tx) => {
     await tx.settings.upsert({
-      where: { userId: USER_ID },
+      where: { userId: getCurrentUserId() },
       update: {
         cutoffTime,
         soundsEnabled,
@@ -342,7 +362,7 @@ app.put("/me/preferences", async (req, reply) => {
         breakSessionMinutes: Math.round(breakSessionMinutes),
       },
       create: {
-        userId: USER_ID,
+        userId: getCurrentUserId(),
         cutoffTime,
         soundsEnabled,
         shortSessionMinutes: Math.round(shortSessionMinutes),
@@ -353,10 +373,10 @@ app.put("/me/preferences", async (req, reply) => {
 
     for (const target of targets) {
       await tx.dailyTarget.upsert({
-        where: { userId_weekday: { userId: USER_ID, weekday: target.weekday } },
+        where: { userId_weekday: { userId: getCurrentUserId(), weekday: target.weekday } },
         update: { targetMinutes: Math.round(target.targetMinutes) },
         create: {
-          userId: USER_ID,
+          userId: getCurrentUserId(),
           weekday: target.weekday,
           targetMinutes: Math.round(target.targetMinutes),
         },
@@ -364,7 +384,7 @@ app.put("/me/preferences", async (req, reply) => {
     }
   });
 
-  await setAdaptiveEnabled(USER_ID, adaptiveEnabled);
+  await setAdaptiveEnabled(getCurrentUserId(), adaptiveEnabled);
   const nextUiPreferences = body.uiPreferences
     ? {
         ...body.uiPreferences,
@@ -373,22 +393,22 @@ app.put("/me/preferences", async (req, reply) => {
           : undefined,
       }
     : {};
-  const uiPreferences = await upsertUiPreferences(USER_ID, nextUiPreferences);
+  const uiPreferences = await upsertUiPreferences(getCurrentUserId(), nextUiPreferences);
   const ignoredShkoloSubjects =
     body.ignoredShkoloSubjects !== undefined
-      ? await setIgnoredShkoloSubjects(USER_ID, body.ignoredShkoloSubjects)
-      : await getIgnoredShkoloSubjects(USER_ID);
-  const riskSettings = await setGradeRiskSettings(USER_ID, riskSettingsInput);
+      ? await setIgnoredShkoloSubjects(getCurrentUserId(), body.ignoredShkoloSubjects)
+      : await getIgnoredShkoloSubjects(getCurrentUserId());
+  const riskSettings = await setGradeRiskSettings(getCurrentUserId(), riskSettingsInput);
   const celebrationSettings = await setCelebrationSettings(
-    USER_ID,
+    getCurrentUserId(),
     celebrationSettingsInput,
   );
 
-  await recomputeAndStoreAchievements(USER_ID);
-  await recomputeAndStoreStreak(USER_ID);
-  await recomputeAndStoreProductivity(USER_ID);
+  await recomputeAndStoreAchievements(getCurrentUserId());
+  await recomputeAndStoreStreak(getCurrentUserId());
+  await recomputeAndStoreProductivity(getCurrentUserId());
   const me = await prisma.user.findUnique({
-    where: { id: USER_ID },
+    where: { id: getCurrentUserId() },
     include: { settings: true, targets: true },
   });
   if (!me) return me;
@@ -411,7 +431,10 @@ await app.register(routes);
 
 const port = Number(process.env.PORT ?? 4000);
 const host = process.env.HOST ?? "0.0.0.0";
-app.listen({ port, host }).catch((err) => {
-  app.log.error(err);
-  process.exit(1);
-});
+export { app };
+if (process.env.NODE_ENV !== "test") {
+  app.listen({ port, host }).catch((err) => {
+    app.log.error(err);
+    process.exit(1);
+  });
+}

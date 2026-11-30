@@ -10,7 +10,12 @@ datasource db {
 model User {
   id        String   @id @default(cuid())
   name      String
+  email     String?  @unique
+  passwordHash String?
   createdAt DateTime @default(now())
+
+  authSessions AuthSession[]
+  authAccounts AuthAccount[]
 
   courses    Course[]
   activities Activity[]
@@ -24,6 +29,32 @@ model User {
   gradeItems GradeItem[]
   gradeCategories GradeCategory[]
   courseGradeTargets CourseGradeTarget[]
+}
+
+model AuthSession {
+  id        String   @id @default(cuid())
+  userId    String
+  tokenHash String   @unique
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt])
+}
+
+model AuthAccount {
+  id                String   @id @default(cuid())
+  userId            String
+  provider          String
+  providerAccountId String
+  createdAt         DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@index([userId])
 }
 
 model Course {

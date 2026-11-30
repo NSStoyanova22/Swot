@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
+    "test": "pnpm --filter api exec tsx --test ../web/src/api/*.test.mjs",
     "preview": "vite preview"
   },
   "dependencies": {

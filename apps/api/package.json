@@ -3,18 +3,24 @@
   "private": true,
   "version": "1.0.0",
   "type": "module",
+  "engines": {
+    "node": ">=20.16.0"
+  },
   "scripts": {
-    "dev": "tsx watch src/index.ts",
+    "dev": "DOTENV_CONFIG_PATH=.env.local node scripts/check-dev-database.mjs && DOTENV_CONFIG_PATH=.env.local tsx watch src/index.ts",
     "generate": "prisma generate",
     "build": "pnpm exec prisma generate && tsc -p tsconfig.json --outDir dist",
     "start": "node dist/index.js",
     "test": "tsx --test src/__tests__/*.test.ts",
+    "legacy-import": "tsx scripts/legacy-import.ts",
     "demo:sessions": "tsx scripts/generate-demo-sessions.ts"
   },
   "dependencies": {
+    "@fastify/cookie": "^11.1.5",
     "@fastify/cors": "^11.2.0",
     "@fastify/multipart": "^9.4.0",
     "@prisma/client": "^6.19.2",
+    "argon2": "^0.45.2",
     "dotenv": "^17.3.1",
     "fastify": "^5.7.4",
     "pdf-lib": "^1.17.1",
