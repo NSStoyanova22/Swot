@@ -42,6 +42,8 @@ import { TimerPage } from '@/features/timer/timer-page'
 import { TIMER_FULLSCREEN_BODY_CLASS, TIMER_FULLSCREEN_CHANGE_EVENT } from '@/hooks/use-fullscreen'
 import { useSessionSync } from '@/hooks/use-session-sync'
 import { useUiPersonalization } from '@/hooks/use-ui-personalization'
+import { useTheme } from '@/hooks/use-theme'
+import { normalizeTheme } from '@/theme/applyTheme'
 import { cn } from '@/lib/utils'
 
 const navigation = [
@@ -84,11 +86,17 @@ function WorkspaceApp({ authSession, onLogout }: { authSession: AuthSession; onL
   const [timerFullscreenActive, setTimerFullscreenActive] = useState(false)
   const [pendingEvidenceTarget, setPendingEvidenceTarget] = useState<EvidenceDeepLinkTarget | null>(null)
   const sync = useSessionSync()
+  const { setTheme } = useTheme()
   const meQuery = useQuery({
     queryKey: ['me'],
     queryFn: ({ signal }) => getMe(signal),
   })
   useUiPersonalization(meQuery.data?.uiPreferences)
+
+  useEffect(() => {
+    const serverTheme = meQuery.data?.uiPreferences?.themePreset
+    if (serverTheme) setTheme(normalizeTheme(serverTheme))
+  }, [meQuery.data?.uiPreferences?.themePreset, setTheme])
 
   useEffect(() => {
     const syncTimerFullscreenState = () => {

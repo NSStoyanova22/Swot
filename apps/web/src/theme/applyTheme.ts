@@ -1,6 +1,6 @@
 export const THEME_STORAGE_KEY = 'swot.theme'
 const LEGACY_THEME_STORAGE_KEY = 'swot-theme'
-const DEFAULT_THEME = 'soft-rose'
+const DEFAULT_THEME = 'system'
 
 const validThemes = ['system', 'soft-rose', 'midnight', 'ocean-calm', 'forest-focus', 'minimal-light', 'violet-studio'] as const
 

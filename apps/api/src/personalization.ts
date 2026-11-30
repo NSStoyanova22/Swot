@@ -20,13 +20,17 @@ export type UiPreferences = {
 export const defaultUiPreferences: UiPreferences = {
   workspaceName: "Study Hub",
   avatar: "✨",
-  accentColor: "#e11d77",
+  accentColor: "#3b82f6",
   dashboardBackground:
-    "radial-gradient(circle at 0% 0%, rgba(253, 220, 229, 0.7), transparent 38%), radial-gradient(circle at 95% 10%, rgba(252, 231, 243, 0.7), transparent 34%)",
-  themePreset: "soft-rose",
+    "radial-gradient(circle at 0% 0%, rgba(219, 234, 254, 0.7), transparent 38%), radial-gradient(circle at 95% 10%, rgba(224, 242, 254, 0.7), transparent 34%)",
+  themePreset: "system",
   widgetStyle: "soft",
   layoutDensity: "comfortable",
 };
+
+const legacyDefaultAccent = "#e11d77";
+const legacyDefaultBackground =
+  "radial-gradient(circle at 0% 0%, rgba(253, 220, 229, 0.7), transparent 38%), radial-gradient(circle at 95% 10%, rgba(252, 231, 243, 0.7), transparent 34%)";
 
 export function normalizeThemePreset(value: string | undefined): UiPreferences["themePreset"] {
   if (value === "system" || value === "soft-rose" || value === "midnight" || value === "ocean-calm" || value === "forest-focus" || value === "minimal-light" || value === "violet-studio") {
@@ -45,9 +49,9 @@ export async function ensurePersonalizationTable() {
       user_id VARCHAR(191) NOT NULL PRIMARY KEY,
       workspace_name VARCHAR(120) NOT NULL DEFAULT 'Study Hub',
       avatar VARCHAR(32) NOT NULL DEFAULT '✨',
-      accent_color VARCHAR(16) NOT NULL DEFAULT '#e11d77',
+      accent_color VARCHAR(16) NOT NULL DEFAULT '#3b82f6',
       dashboard_background TEXT NULL,
-      theme_preset VARCHAR(32) NOT NULL DEFAULT 'soft-rose',
+      theme_preset VARCHAR(32) NOT NULL DEFAULT 'system',
       widget_style VARCHAR(32) NOT NULL DEFAULT 'soft',
       layout_density VARCHAR(32) NOT NULL DEFAULT 'comfortable',
       created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -76,13 +80,17 @@ export async function getUiPreferences(userId: string): Promise<UiPreferences> {
 
   const row = rows[0];
   if (!row) return defaultUiPreferences;
+  const isLegacyDefault =
+    row.accent_color?.trim().toLowerCase() === legacyDefaultAccent &&
+    row.theme_preset === "soft-rose" &&
+    row.dashboard_background === legacyDefaultBackground;
   return {
     workspaceName: row.workspace_name || defaultUiPreferences.workspaceName,
     avatar: row.avatar || defaultUiPreferences.avatar,
-    accentColor: row.accent_color || defaultUiPreferences.accentColor,
+    accentColor: isLegacyDefault ? defaultUiPreferences.accentColor : row.accent_color || defaultUiPreferences.accentColor,
     dashboardBackground:
-      row.dashboard_background || defaultUiPreferences.dashboardBackground,
-    themePreset: normalizeThemePreset(row.theme_preset),
+      isLegacyDefault ? defaultUiPreferences.dashboardBackground : row.dashboard_background || defaultUiPreferences.dashboardBackground,
+    themePreset: isLegacyDefault ? defaultUiPreferences.themePreset : normalizeThemePreset(row.theme_preset),
     widgetStyle:
       row.widget_style === "glass" || row.widget_style === "flat"
         ? row.widget_style

@@ -74,10 +74,10 @@ const defaultForm: UpdatePreferencesDto = {
   uiPreferences: {
     workspaceName: 'Study Hub',
     avatar: '✨',
-    accentColor: '#e11d77',
+    accentColor: '#3b82f6',
     dashboardBackground:
-      'radial-gradient(circle at 0% 0%, rgba(253, 220, 229, 0.7), transparent 38%), radial-gradient(circle at 95% 10%, rgba(252, 231, 243, 0.7), transparent 34%)',
-    themePreset: 'soft-rose',
+      'radial-gradient(circle at 0% 0%, rgba(219, 234, 254, 0.7), transparent 38%), radial-gradient(circle at 95% 10%, rgba(224, 242, 254, 0.7), transparent 34%)',
+    themePreset: 'system',
     widgetStyle: 'soft',
     layoutDensity: 'comfortable',
   },
@@ -147,11 +147,11 @@ export function SettingsPage() {
   useUiPersonalization({
     workspaceName: form.uiPreferences?.workspaceName ?? 'Swot',
     avatar: form.uiPreferences?.avatar ?? '✨',
-    accentColor: form.uiPreferences?.accentColor ?? '#1f1b1d',
+    accentColor: form.uiPreferences?.accentColor ?? '#3b82f6',
     dashboardBackground:
       form.uiPreferences?.dashboardBackground ??
-      'radial-gradient(circle at 0% 0%, rgba(253, 220, 229, 0.7), transparent 38%), radial-gradient(circle at 95% 10%, rgba(252, 231, 243, 0.7), transparent 34%)',
-    themePreset: form.uiPreferences?.themePreset ?? 'soft-rose',
+      'radial-gradient(circle at 0% 0%, rgba(219, 234, 254, 0.7), transparent 38%), radial-gradient(circle at 95% 10%, rgba(224, 242, 254, 0.7), transparent 34%)',
+    themePreset: form.uiPreferences?.themePreset ?? 'system',
     widgetStyle: form.uiPreferences?.widgetStyle ?? 'soft',
     layoutDensity: form.uiPreferences?.layoutDensity ?? 'comfortable',
   })
@@ -1091,7 +1091,7 @@ export function SettingsPage() {
               <span className="text-xs font-medium text-muted-foreground">Accent color</span>
               <Input
                 type="color"
-                value={form.uiPreferences?.accentColor ?? '#e11d77'}
+                value={form.uiPreferences?.accentColor ?? '#3b82f6'}
                 onChange={(event) =>
                   setForm((current) => ({
                     ...current,
@@ -1122,7 +1122,7 @@ export function SettingsPage() {
               <span className="text-xs font-medium text-muted-foreground">Theme preset</span>
               <select
                 className="flex h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
-                value={form.uiPreferences?.themePreset ?? 'soft-rose'}
+                value={form.uiPreferences?.themePreset ?? 'system'}
                 onChange={(event) =>
                   setForm((current) => ({
                     ...current,
