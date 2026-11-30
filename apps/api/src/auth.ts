@@ -1,12 +1,17 @@
 import { randomBytes, createHash } from "node:crypto";
 import type { FastifyInstance } from "fastify";
-import argon2 from "argon2";
 import { prisma } from "./db.js";
 
 const COOKIE_NAME = "swot_session";
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const TOKEN_BYTES = 32;
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+let argon2Promise: Promise<typeof import("argon2")> | undefined;
+
+function getArgon2() {
+  argon2Promise ??= import("argon2");
+  return argon2Promise;
+}
 
 function normalizeEmail(value: unknown) {
   if (typeof value !== "string") return null;
@@ -46,6 +51,7 @@ export async function authRoutes(app: FastifyInstance, options: { allowedOrigins
       return reply.code(400).send({ error: "Provide a valid email and a password between 12 and 1024 characters." });
     }
     const name = typeof body.name === "string" && body.name.trim() ? body.name.trim().slice(0, 100) : email;
+    const argon2 = await getArgon2();
     const passwordHash = await argon2.hash(body.password, { type: argon2.argon2id, memoryCost: 19456, timeCost: 2, parallelism: 1 });
     try {
       const user = await prisma.user.create({ data: { email, name, passwordHash } });
@@ -66,7 +72,7 @@ export async function authRoutes(app: FastifyInstance, options: { allowedOrigins
     const email = normalizeEmail(body?.email);
     const user = email ? await prisma.user.findUnique({ where: { email } }) : null;
     const valid = user?.passwordHash && typeof body?.password === "string"
-      ? await argon2.verify(user.passwordHash, body.password).catch(() => false)
+      ? await (await getArgon2()).verify(user.passwordHash, body.password).catch(() => false)
       : false;
     if (!user || !valid) return reply.code(401).send({ error: "Invalid email or password." });
     const session = await createSession(user.id);
