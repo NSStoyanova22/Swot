@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Award,
   BarChart3,
@@ -24,6 +24,9 @@ import { Button } from '@/components/ui/button'
 import { GlobalSearch } from '@/components/global-search'
 import { ThemeSwitcher } from '@/components/theme-switcher'
 import { getMe } from '@/api/me'
+import { getAuthSession, logout, type AuthSession } from '@/api/auth'
+import { ApiError } from '@/api/client'
+import { AuthScreen } from '@/features/auth/auth-screen'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { AchievementsPage } from '@/features/achievements/achievements-page'
 import { CalendarPage } from '@/features/calendar/calendar-page'
@@ -71,7 +74,7 @@ const deepLinkAnchorNavMap: Partial<Record<string, NavName>> = {
   'insights-productivity-trend': 'Insights',
 }
 
-function App() {
+function WorkspaceApp({ authSession, onLogout }: { authSession: AuthSession; onLogout: () => void }) {
   const [activeNav, setActiveNav] = useState<NavName>('Dashboard')
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false)
@@ -201,7 +204,9 @@ function App() {
   const avatar = meQuery.data?.uiPreferences?.avatar || '✨'
 
   const renderActivePage = () => {
-    if (activeNav === 'Settings') return <SettingsPage />
+    if (activeNav === 'Settings') return (
+      <SettingsPage />
+    )
     if (activeNav === 'Sessions') return <SessionsPage openCreateSignal={createSessionSignal} />
     if (activeNav === 'Timer') return <TimerPage startFocusSignal={startTimerSignal} />
     if (activeNav === 'Courses') return <CoursesPage />
@@ -354,6 +359,9 @@ function App() {
 
               <ThemeSwitcher />
 
+              <span className="hidden max-w-40 truncate text-xs text-muted-foreground lg:inline" title={authSession.user.email}>{authSession.user.email}</span>
+              <Button variant="outline" size="sm" onClick={onLogout}>Sign out</Button>
+
               <Badge variant={syncBadgeVariant} className="hidden sm:inline-flex">
                 {sync.isSyncing ? <RefreshCcw className="mr-1 h-3 w-3 animate-spin" /> : null}
                 {syncBadgeLabel}
@@ -405,6 +413,37 @@ function App() {
       </Dialog>
     </div>
   )
+}
+
+function App() {
+  const queryClient = useQueryClient()
+  const sessionQuery = useQuery({
+    queryKey: ['auth-session'],
+    queryFn: ({ signal }) => getAuthSession(signal),
+    retry: false,
+    staleTime: 60_000,
+  })
+  const logoutMutation = useMutation({
+    mutationFn: logout,
+    onSuccess: async () => {
+      await queryClient.clear()
+      queryClient.setQueryData(['auth-session'], null)
+    },
+  })
+
+  if (sessionQuery.isPending) {
+    return <main className="app-surface grid min-h-screen place-items-center bg-background text-foreground"><div className="text-sm text-muted-foreground">Restoring your session…</div></main>
+  }
+
+  if (sessionQuery.isError && !(sessionQuery.error instanceof ApiError && sessionQuery.error.status === 401)) {
+    return <main className="app-surface grid min-h-screen place-items-center bg-background px-4 text-foreground"><div className="max-w-sm text-center"><p role="alert" className="text-sm text-destructive">Could not restore your session. Check your connection and try again.</p><Button className="mt-4" onClick={() => void sessionQuery.refetch()}>Retry</Button></div></main>
+  }
+
+  if (!sessionQuery.data) {
+    return <AuthScreen onAuthenticated={(session) => queryClient.setQueryData(['auth-session'], session)} />
+  }
+
+  return <><WorkspaceApp authSession={sessionQuery.data} onLogout={() => logoutMutation.mutate()} />{logoutMutation.isError ? <div role="alert" className="fixed bottom-4 right-4 z-50 rounded-lg border bg-card p-3 text-sm text-destructive">Could not sign out. Please try again.</div> : null}</>
 }
 
 export default App

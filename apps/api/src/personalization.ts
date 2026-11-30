@@ -101,7 +101,7 @@ export async function upsertUiPreferences(
   const current = await getUiPreferences(userId);
   const next: UiPreferences = {
     ...current,
-    ...prefs,
+    ...Object.fromEntries(Object.entries(prefs).filter(([, value]) => value !== undefined)),
   };
 
   await prisma.$executeRaw`

@@ -39,8 +39,8 @@ import {
   renderPdfPagesToPng,
 } from "./shkolo-pdf.js";
 import { recomputeAndStoreStreak } from "./streak.js";
+import { getCurrentUserId } from "./request-identity.js";
 
-const USER_ID = "swot-user";
 const require = createRequire(import.meta.url);
 const createTesseractWorker = require("tesseract.js-node") as (options: {
   tessdata: string | Buffer;
@@ -96,6 +96,33 @@ function getWeekday(date: Date) {
 function timeToMinutes(value: string) {
   const [hours = 0, minutes = 0] = value.split(":").map(Number);
   return hours * 60 + minutes;
+}
+
+async function ownsReference(kind: "course" | "activity" | "term" | "category" | "session" | "task" | "scheduleBlock", id: string | number | null | undefined, userId = getCurrentUserId()) {
+  if (id === null || id === undefined || id === "") return true;
+  if (kind === "course") return Boolean(await prisma.course.findFirst({ where: { id: String(id), userId }, select: { id: true } }));
+  if (kind === "activity") return Boolean(await prisma.activity.findFirst({ where: { id: String(id), userId }, select: { id: true } }));
+  if (kind === "term" || kind === "category") {
+    const table = kind === "term" ? "terms" : "grade_categories";
+    const rows = await prisma.$queryRaw<Array<{ id: number }>>`SELECT id FROM ${Prisma.raw(table)} WHERE id = ${Number(id)} AND user_id = ${userId} LIMIT 1`;
+    return rows.length > 0;
+  }
+  if (kind === "session") return Boolean(await prisma.studySession.findFirst({ where: { id: String(id), userId }, select: { id: true } }));
+  const table = kind === "task" ? "tasks" : "schedule_blocks";
+  const rows = await prisma.$queryRaw<Array<{ id: number }>>`SELECT id FROM ${Prisma.raw(table)} WHERE id = ${Number(id)} AND user_id = ${userId} LIMIT 1`;
+  return rows.length > 0;
+}
+
+async function validateOwnedLinks(links: Array<["course" | "activity" | "term" | "category" | "session" | "task" | "scheduleBlock", string | number | null | undefined]>) {
+  for (const [kind, id] of links) if (!(await ownsReference(kind, id))) return false;
+  return true;
+}
+
+async function requireOwnedLinks(links: Array<["course" | "activity" | "term" | "category" | "session" | "task" | "scheduleBlock", string | number | null | undefined]>) {
+  if (await validateOwnedLinks(links)) return;
+  const error = new Error("A linked record was not found for this account.") as Error & { statusCode: number };
+  error.statusCode = 404;
+  throw error;
 }
 
 function toIsoDate(value: Date | string | null) {
@@ -319,7 +346,7 @@ export async function routes(app: FastifyInstance) {
   // Courses
   app.get("/courses", async () => {
     return prisma.course.findMany({
-      where: { userId: USER_ID },
+      where: { userId: getCurrentUserId() },
       orderBy: { name: "asc" },
       include: { activities: true },
     });
@@ -328,13 +355,13 @@ export async function routes(app: FastifyInstance) {
   app.post("/courses", async (req) => {
     const body = req.body as { name: string };
     return prisma.course.create({
-      data: { userId: USER_ID, name: body.name.trim() },
+      data: { userId: getCurrentUserId(), name: body.name.trim() },
     });
   });
 
   app.get("/celebrations/state", async () => {
-    const settings = await getCelebrationSettings(USER_ID);
-    const records = await getCourseCelebrationRecords(USER_ID);
+    const settings = await getCelebrationSettings(getCurrentUserId());
+    const records = await getCourseCelebrationRecords(getCurrentUserId());
     return {
       settings,
       records,
@@ -352,14 +379,14 @@ export async function routes(app: FastifyInstance) {
       return reply.code(400).send({ error: "Missing courseId." });
     }
     const exists = await prisma.course.findFirst({
-      where: { id: courseId, userId: USER_ID },
+      where: { id: courseId, userId: getCurrentUserId() },
       select: { id: true },
     });
     if (!exists) {
       return reply.code(404).send({ error: "Course not found." });
     }
 
-    await recordCourseCelebration(USER_ID, {
+    await recordCourseCelebration(getCurrentUserId(), {
       courseId,
       score: body.score ?? null,
       type: body.type ?? "manual",
@@ -371,7 +398,7 @@ export async function routes(app: FastifyInstance) {
     const params = req.params as { id: string };
     const body = req.body as { name: string };
     await prisma.course.findFirstOrThrow({
-      where: { id: params.id, userId: USER_ID },
+      where: { id: params.id, userId: getCurrentUserId() },
     });
 
     return prisma.course.update({
@@ -384,7 +411,7 @@ export async function routes(app: FastifyInstance) {
     const params = req.params as { id: string };
 
     const sessionsCount = await prisma.studySession.count({
-      where: { userId: USER_ID, courseId: params.id },
+      where: { userId: getCurrentUserId(), courseId: params.id },
     });
 
     if (sessionsCount > 0) {
@@ -395,11 +422,11 @@ export async function routes(app: FastifyInstance) {
     }
 
     await prisma.activity.deleteMany({
-      where: { userId: USER_ID, courseId: params.id },
+      where: { userId: getCurrentUserId(), courseId: params.id },
     });
 
     await prisma.course.findFirstOrThrow({
-      where: { id: params.id, userId: USER_ID },
+      where: { id: params.id, userId: getCurrentUserId() },
     });
 
     return prisma.course.delete({ where: { id: params.id } });
@@ -408,7 +435,7 @@ export async function routes(app: FastifyInstance) {
   // Activities
   app.get("/activities", async () => {
     return prisma.activity.findMany({
-      where: { userId: USER_ID },
+      where: { userId: getCurrentUserId() },
       orderBy: [{ course: { name: "asc" } }, { name: "asc" }],
       include: { course: true },
     });
@@ -416,9 +443,10 @@ export async function routes(app: FastifyInstance) {
 
   app.post("/activities", async (req) => {
     const body = req.body as { courseId: string; name: string; color?: string };
+    await requireOwnedLinks([["course", body.courseId]]);
     return prisma.activity.create({
       data: {
-        userId: USER_ID,
+        userId: getCurrentUserId(),
         courseId: body.courseId,
         name: body.name.trim(),
         color: body.color ?? "#ec4899",
@@ -430,7 +458,7 @@ export async function routes(app: FastifyInstance) {
     const params = req.params as { id: string };
     const body = req.body as { name: string; color?: string };
     await prisma.activity.findFirstOrThrow({
-      where: { id: params.id, userId: USER_ID },
+      where: { id: params.id, userId: getCurrentUserId() },
     });
 
     return prisma.activity.update({
@@ -447,11 +475,11 @@ export async function routes(app: FastifyInstance) {
     const params = req.params as { id: string };
 
     await prisma.activity.findFirstOrThrow({
-      where: { id: params.id, userId: USER_ID },
+      where: { id: params.id, userId: getCurrentUserId() },
     });
 
     await prisma.studySession.updateMany({
-      where: { userId: USER_ID, activityId: params.id },
+      where: { userId: getCurrentUserId(), activityId: params.id },
       data: { activityId: null },
     });
 
@@ -481,7 +509,7 @@ export async function routes(app: FastifyInstance) {
     >`
       SELECT id, user_id, school_year, name, position, start_date, end_date, created_at, updated_at
       FROM terms
-      WHERE user_id = ${USER_ID}
+      WHERE user_id = ${getCurrentUserId()}
       ${schoolYear ? Prisma.sql`AND school_year = ${schoolYear}` : Prisma.empty}
       ORDER BY school_year DESC, position ASC, created_at ASC
     `;
@@ -515,7 +543,7 @@ export async function routes(app: FastifyInstance) {
 
     await prisma.$executeRaw`
       INSERT INTO terms (user_id, school_year, name, position, start_date, end_date)
-      VALUES (${USER_ID}, ${schoolYear}, ${name}, ${position}, ${startDate}, ${endDate})
+      VALUES (${getCurrentUserId()}, ${schoolYear}, ${name}, ${position}, ${startDate}, ${endDate})
       ON CONFLICT (user_id, school_year, name) DO UPDATE SET
         position = EXCLUDED.position,
         start_date = EXCLUDED.start_date,
@@ -532,7 +560,7 @@ export async function routes(app: FastifyInstance) {
     >`
       SELECT id, created_at, updated_at
       FROM terms
-      WHERE user_id = ${USER_ID}
+      WHERE user_id = ${getCurrentUserId()}
         AND school_year = ${schoolYear}
         AND name = ${name}
       LIMIT 1
@@ -543,7 +571,7 @@ export async function routes(app: FastifyInstance) {
 
     return {
       id: String(inserted.id),
-      userId: USER_ID,
+      userId: getCurrentUserId(),
       schoolYear,
       name,
       position,
@@ -567,7 +595,7 @@ export async function routes(app: FastifyInstance) {
     const rows = await prisma.$queryRaw<Array<{ id: number }>>`
       SELECT id
       FROM terms
-      WHERE id = ${Number(params.id)} AND user_id = ${USER_ID}
+      WHERE id = ${Number(params.id)} AND user_id = ${getCurrentUserId()}
       LIMIT 1
     `;
     if (rows.length === 0) throw new Error("Term not found");
@@ -602,12 +630,12 @@ export async function routes(app: FastifyInstance) {
           position = ${position},
           start_date = ${startDate},
           end_date = ${endDate}
-      WHERE id = ${Number(params.id)} AND user_id = ${USER_ID}
+      WHERE id = ${Number(params.id)} AND user_id = ${getCurrentUserId()}
     `;
 
     return {
       id: params.id,
-      userId: USER_ID,
+      userId: getCurrentUserId(),
       schoolYear,
       name,
       position,
@@ -619,14 +647,22 @@ export async function routes(app: FastifyInstance) {
   app.delete("/terms/:id", async (req) => {
     const params = req.params as { id: string };
     const termId = Number(params.id);
+    const owned = await prisma.$queryRaw<Array<{ id: number }>>`
+      SELECT id FROM terms WHERE user_id = ${getCurrentUserId()} AND id = ${termId} LIMIT 1
+    `;
+    if (!owned.length) {
+      const error = new Error("Term not found") as Error & { statusCode: number };
+      error.statusCode = 404;
+      throw error;
+    }
 
     await prisma.$executeRaw`
       DELETE FROM grade_items
-      WHERE user_id = ${USER_ID} AND term_id = ${termId}
+      WHERE user_id = ${getCurrentUserId()} AND term_id = ${termId}
     `;
     await prisma.$executeRaw`
       DELETE FROM terms
-      WHERE user_id = ${USER_ID} AND id = ${termId}
+      WHERE user_id = ${getCurrentUserId()} AND id = ${termId}
     `;
 
     return { ok: true };
@@ -646,7 +682,7 @@ export async function routes(app: FastifyInstance) {
     const termRows = await prisma.$queryRaw<Array<{ id: number }>>`
       SELECT id
       FROM terms
-      WHERE id = ${termId} AND user_id = ${USER_ID}
+      WHERE id = ${termId} AND user_id = ${getCurrentUserId()}
       LIMIT 1
     `;
     if (!termRows.length) {
@@ -655,7 +691,7 @@ export async function routes(app: FastifyInstance) {
 
     const deleted = await prisma.$executeRaw`
       DELETE FROM grade_items
-      WHERE user_id = ${USER_ID} AND term_id = ${termId}
+      WHERE user_id = ${getCurrentUserId()} AND term_id = ${termId}
     `;
 
     return { deletedCount: Number(deleted) };
@@ -667,17 +703,18 @@ export async function routes(app: FastifyInstance) {
     const courseId = query.courseId?.trim() || null;
 
     if (courseId) {
+      await requireOwnedLinks([["course", courseId]]);
       const existing = await prisma.$queryRaw<Array<{ id: number }>>`
         SELECT id
         FROM grade_categories
-        WHERE user_id = ${USER_ID} AND course_id = ${courseId}
+        WHERE user_id = ${getCurrentUserId()} AND course_id = ${courseId}
         LIMIT 1
       `;
       if (!existing.length) {
         for (const category of DEFAULT_GRADE_CATEGORIES) {
           await prisma.$executeRaw`
             INSERT INTO grade_categories (user_id, course_id, name, weight, drop_lowest)
-            VALUES (${USER_ID}, ${courseId}, ${category.name}, ${category.weight}, ${0})
+            VALUES (${getCurrentUserId()}, ${courseId}, ${category.name}, ${category.weight}, ${0})
           `;
         }
       }
@@ -686,7 +723,7 @@ export async function routes(app: FastifyInstance) {
     const rows = await prisma.$queryRaw<GradeCategoryRow[]>`
       SELECT id, user_id, course_id, name, weight, drop_lowest, created_at, updated_at
       FROM grade_categories
-      WHERE user_id = ${USER_ID}
+      WHERE user_id = ${getCurrentUserId()}
       ${courseId ? Prisma.sql`AND course_id = ${courseId}` : Prisma.empty}
       ORDER BY course_id ASC, name ASC
     `;
@@ -715,7 +752,7 @@ export async function routes(app: FastifyInstance) {
     if (!courseId || !name) throw new Error("Missing category courseId or name");
 
     await prisma.course.findFirstOrThrow({
-      where: { id: courseId, userId: USER_ID },
+      where: { id: courseId, userId: getCurrentUserId() },
       select: { id: true },
     });
 
@@ -724,7 +761,7 @@ export async function routes(app: FastifyInstance) {
 
     await prisma.$executeRaw`
       INSERT INTO grade_categories (user_id, course_id, name, weight, drop_lowest)
-      VALUES (${USER_ID}, ${courseId}, ${name}, ${weight}, ${dropLowest})
+      VALUES (${getCurrentUserId()}, ${courseId}, ${name}, ${weight}, ${dropLowest})
       ON CONFLICT (user_id, course_id, name) DO UPDATE SET
         weight = EXCLUDED.weight,
         drop_lowest = EXCLUDED.drop_lowest,
@@ -734,7 +771,7 @@ export async function routes(app: FastifyInstance) {
     const row = await prisma.$queryRaw<GradeCategoryRow[]>`
       SELECT id, user_id, course_id, name, weight, drop_lowest, created_at, updated_at
       FROM grade_categories
-      WHERE user_id = ${USER_ID}
+      WHERE user_id = ${getCurrentUserId()}
         AND course_id = ${courseId}
         AND name = ${name}
       LIMIT 1
@@ -766,7 +803,7 @@ export async function routes(app: FastifyInstance) {
     const currentRows = await prisma.$queryRaw<GradeCategoryRow[]>`
       SELECT id, user_id, course_id, name, weight, drop_lowest, created_at, updated_at
       FROM grade_categories
-      WHERE id = ${categoryId} AND user_id = ${USER_ID}
+      WHERE id = ${categoryId} AND user_id = ${getCurrentUserId()}
       LIMIT 1
     `;
     const current = currentRows[0];
@@ -781,7 +818,7 @@ export async function routes(app: FastifyInstance) {
       SET name = ${name},
           weight = ${weight},
           drop_lowest = ${dropLowest}
-      WHERE id = ${categoryId} AND user_id = ${USER_ID}
+      WHERE id = ${categoryId} AND user_id = ${getCurrentUserId()}
     `;
 
     return {
@@ -797,15 +834,23 @@ export async function routes(app: FastifyInstance) {
   app.delete("/grade-categories/:id", async (req) => {
     const params = req.params as { id: string };
     const categoryId = Number(params.id);
+    const owned = await prisma.$queryRaw<Array<{ id: number }>>`
+      SELECT id FROM grade_categories WHERE id = ${categoryId} AND user_id = ${getCurrentUserId()} LIMIT 1
+    `;
+    if (!owned.length) {
+      const error = new Error("Grade category not found") as Error & { statusCode: number };
+      error.statusCode = 404;
+      throw error;
+    }
 
     await prisma.$executeRaw`
       UPDATE grade_items
       SET category_id = NULL
-      WHERE user_id = ${USER_ID} AND category_id = ${categoryId}
+      WHERE user_id = ${getCurrentUserId()} AND category_id = ${categoryId}
     `;
     await prisma.$executeRaw`
       DELETE FROM grade_categories
-      WHERE id = ${categoryId} AND user_id = ${USER_ID}
+      WHERE id = ${categoryId} AND user_id = ${getCurrentUserId()}
     `;
 
     return { ok: true };
@@ -872,7 +917,7 @@ export async function routes(app: FastifyInstance) {
       INNER JOIN terms t ON t.id = g.term_id
       INNER JOIN "Course" c ON c.id = g.course_id
       LEFT JOIN grade_categories gc ON gc.id = g.category_id
-      WHERE g.user_id = ${USER_ID}
+      WHERE g.user_id = ${getCurrentUserId()}
       ${termId ? Prisma.sql`AND g.term_id = ${termId}` : Prisma.empty}
       ${courseId ? Prisma.sql`AND g.course_id = ${courseId}` : Prisma.empty}
       ORDER BY g.graded_on DESC, g.created_at DESC
@@ -938,6 +983,7 @@ export async function routes(app: FastifyInstance) {
     const gradedOn = new Date(body.gradedOn);
     const performanceScore = toPerformanceScore(scale, gradeValue);
     const categoryId = body.categoryId ? Number(body.categoryId) : null;
+    await requireOwnedLinks([["course", body.courseId], ["term", termId], ["category", categoryId]]);
     const isFinal = Boolean(body.isFinal);
     const finalType = isFinal ? normalizeFinalType(body.finalType) : null;
     const importMetadata =
@@ -948,14 +994,14 @@ export async function routes(app: FastifyInstance) {
     await prisma.$queryRaw`
       SELECT id
       FROM terms
-      WHERE id = ${termId} AND user_id = ${USER_ID}
+      WHERE id = ${termId} AND user_id = ${getCurrentUserId()}
       LIMIT 1
     `;
     if (categoryId) {
       const categoryRows = await prisma.$queryRaw<Array<{ id: number }>>`
         SELECT id
         FROM grade_categories
-        WHERE id = ${categoryId} AND user_id = ${USER_ID} AND course_id = ${body.courseId}
+        WHERE id = ${categoryId} AND user_id = ${getCurrentUserId()} AND course_id = ${body.courseId}
         LIMIT 1
       `;
       if (!categoryRows.length) throw new Error("Invalid grade category");
@@ -963,7 +1009,7 @@ export async function routes(app: FastifyInstance) {
 
     await prisma.$executeRaw`
       INSERT INTO grade_items (user_id, term_id, course_id, category_id, scale, grade_value, performance_score, weight, is_final, final_type, graded_on, note, import_metadata)
-      VALUES (${USER_ID}, ${termId}, ${body.courseId}, ${categoryId}, ${scale}, ${gradeValue}, ${performanceScore}, ${weight}, ${isFinal}, ${finalType}, ${gradedOn}, ${
+      VALUES (${getCurrentUserId()}, ${termId}, ${body.courseId}, ${categoryId}, ${scale}, ${gradeValue}, ${performanceScore}, ${weight}, ${isFinal}, ${finalType}, ${gradedOn}, ${
       body.note?.trim() || null
     }, ${importMetadata})
     `;
@@ -977,7 +1023,7 @@ export async function routes(app: FastifyInstance) {
     >`
       SELECT id, created_at, updated_at
       FROM grade_items
-      WHERE user_id = ${USER_ID}
+      WHERE user_id = ${getCurrentUserId()}
       ORDER BY id DESC
       LIMIT 1
     `;
@@ -987,7 +1033,7 @@ export async function routes(app: FastifyInstance) {
 
     return {
       id: String(inserted.id),
-      userId: USER_ID,
+      userId: getCurrentUserId(),
       termId: String(termId),
       courseId: body.courseId,
       categoryId: categoryId ? String(categoryId) : null,
@@ -1023,6 +1069,7 @@ export async function routes(app: FastifyInstance) {
     };
 
     const termId = Number(body.termId);
+    await requireOwnedLinks([["term", termId]]);
     if (!Number.isFinite(termId)) {
       return { count: 0, items: [] };
     }
@@ -1035,7 +1082,7 @@ export async function routes(app: FastifyInstance) {
     await prisma.$queryRaw`
       SELECT id
       FROM terms
-      WHERE id = ${termId} AND user_id = ${USER_ID}
+      WHERE id = ${termId} AND user_id = ${getCurrentUserId()}
       LIMIT 1
     `;
 
@@ -1045,6 +1092,7 @@ export async function routes(app: FastifyInstance) {
       const weight = Math.max(0.05, Number(item.weight ?? 1));
       const performanceScore = toPerformanceScore(scale, gradeValue);
       const categoryId = item.categoryId ? Number(item.categoryId) : null;
+      await requireOwnedLinks([["course", item.courseId], ["category", categoryId]]);
       const isFinal = Boolean(item.isFinal);
       const finalType = isFinal ? normalizeFinalType(item.finalType) : null;
       const importMetadata =
@@ -1055,21 +1103,21 @@ export async function routes(app: FastifyInstance) {
         const categoryRows = await prisma.$queryRaw<Array<{ id: number }>>`
           SELECT id
           FROM grade_categories
-          WHERE id = ${categoryId} AND user_id = ${USER_ID} AND course_id = ${item.courseId}
+          WHERE id = ${categoryId} AND user_id = ${getCurrentUserId()} AND course_id = ${item.courseId}
           LIMIT 1
         `;
         if (!categoryRows.length) throw new Error("Invalid grade category");
       }
       await prisma.$executeRaw`
         INSERT INTO grade_items (user_id, term_id, course_id, category_id, scale, grade_value, performance_score, weight, is_final, final_type, graded_on, note, import_metadata)
-        VALUES (${USER_ID}, ${termId}, ${item.courseId}, ${categoryId}, ${scale}, ${gradeValue}, ${performanceScore}, ${weight}, ${isFinal}, ${finalType}, ${gradedOn}, ${
+        VALUES (${getCurrentUserId()}, ${termId}, ${item.courseId}, ${categoryId}, ${scale}, ${gradeValue}, ${performanceScore}, ${weight}, ${isFinal}, ${finalType}, ${gradedOn}, ${
         item.note?.trim() || null
       }, ${importMetadata})
       `;
       const row = await prisma.$queryRaw<Array<{ id: number }>>`
         SELECT id
         FROM grade_items
-        WHERE user_id = ${USER_ID}
+        WHERE user_id = ${getCurrentUserId()}
         ORDER BY id DESC
         LIMIT 1
       `;
@@ -1190,7 +1238,7 @@ export async function routes(app: FastifyInstance) {
         pagesForParsing,
         usedOcrFallback ? {} : { pageItemsByPage },
       );
-      const ignoredShkoloSubjects = await getIgnoredShkoloSubjects(USER_ID);
+      const ignoredShkoloSubjects = await getIgnoredShkoloSubjects(getCurrentUserId());
       const ignoredSet = new Set(
         ignoredShkoloSubjects.map((value) =>
           value.trim().replace(/\s+/g, " ").toLocaleLowerCase("bg")
@@ -1322,7 +1370,7 @@ export async function routes(app: FastifyInstance) {
     >`
       SELECT id, term_id, course_id, category_id, scale, grade_value, performance_score, weight, is_final, final_type, graded_on, note, import_metadata
       FROM grade_items
-      WHERE id = ${gradeId} AND user_id = ${USER_ID}
+      WHERE id = ${gradeId} AND user_id = ${getCurrentUserId()}
       LIMIT 1
     `;
     const current = currentRows[0];
@@ -1334,6 +1382,7 @@ export async function routes(app: FastifyInstance) {
     const courseId = body.courseId ?? current.course_id;
     const categoryId =
       body.categoryId === undefined ? current.category_id : body.categoryId ? Number(body.categoryId) : null;
+    await requireOwnedLinks([["course", courseId], ["term", termId], ["category", categoryId]]);
     const weight = body.weight === undefined ? Number(current.weight) : Math.max(0.05, Number(body.weight));
     const gradedOn = body.gradedOn ? new Date(body.gradedOn) : new Date(current.graded_on);
     const note = body.note === undefined ? current.note : body.note?.trim() || null;
@@ -1360,7 +1409,7 @@ export async function routes(app: FastifyInstance) {
       const categoryRows = await prisma.$queryRaw<Array<{ id: number }>>`
         SELECT id
         FROM grade_categories
-        WHERE id = ${categoryId} AND user_id = ${USER_ID} AND course_id = ${courseId}
+        WHERE id = ${categoryId} AND user_id = ${getCurrentUserId()} AND course_id = ${courseId}
         LIMIT 1
       `;
       if (!categoryRows.length) throw new Error("Invalid grade category");
@@ -1380,12 +1429,12 @@ export async function routes(app: FastifyInstance) {
           graded_on = ${gradedOn},
           note = ${note},
           import_metadata = ${importMetadataJson}
-      WHERE id = ${gradeId} AND user_id = ${USER_ID}
+      WHERE id = ${gradeId} AND user_id = ${getCurrentUserId()}
     `;
 
     return {
       id: String(gradeId),
-      userId: USER_ID,
+      userId: getCurrentUserId(),
       termId: String(termId),
       courseId,
       categoryId: categoryId ? String(categoryId) : null,
@@ -1404,9 +1453,17 @@ export async function routes(app: FastifyInstance) {
   app.delete("/grades/:id", async (req) => {
     const params = req.params as { id: string };
     const gradeId = Number(params.id);
+    const owned = await prisma.$queryRaw<Array<{ id: number }>>`
+      SELECT id FROM grade_items WHERE id = ${gradeId} AND user_id = ${getCurrentUserId()} LIMIT 1
+    `;
+    if (!owned.length) {
+      const error = new Error("Grade not found") as Error & { statusCode: number };
+      error.statusCode = 404;
+      throw error;
+    }
     await prisma.$executeRaw`
       DELETE FROM grade_items
-      WHERE id = ${gradeId} AND user_id = ${USER_ID}
+      WHERE id = ${gradeId} AND user_id = ${getCurrentUserId()}
     `;
     return { ok: true };
   });
@@ -1440,7 +1497,7 @@ export async function routes(app: FastifyInstance) {
     >`
       SELECT id, name, weight, drop_lowest
       FROM grade_categories
-      WHERE user_id = ${USER_ID} AND course_id = ${body.courseId}
+      WHERE user_id = ${getCurrentUserId()} AND course_id = ${body.courseId}
       ORDER BY name ASC
     `;
     if (!categoryRows.length) {
@@ -1462,7 +1519,7 @@ export async function routes(app: FastifyInstance) {
     const baseItems = await prisma.$queryRaw<GradeItemScoreRow[]>`
       SELECT id, category_id, performance_score, weight
       FROM grade_items
-      WHERE user_id = ${USER_ID}
+      WHERE user_id = ${getCurrentUserId()}
         AND term_id = ${termId}
         AND course_id = ${body.courseId}
     `;
@@ -1529,7 +1586,7 @@ export async function routes(app: FastifyInstance) {
         c.name AS course_name
       FROM course_grade_targets t
       INNER JOIN "Course" c ON c.id = t.course_id
-      WHERE t.user_id = ${USER_ID}
+      WHERE t.user_id = ${getCurrentUserId()}
       ORDER BY c.name ASC
     `;
 
@@ -1548,6 +1605,7 @@ export async function routes(app: FastifyInstance) {
 
   app.put("/grades/targets/:courseId", async (req) => {
     const params = req.params as { courseId: string };
+    await requireOwnedLinks([["course", params.courseId]]);
     const body = req.body as { scale: GradeScale; targetValue: number };
     const scale = normalizeGradeScale(body.scale);
     const targetValue = Number(body.targetValue);
@@ -1555,7 +1613,7 @@ export async function routes(app: FastifyInstance) {
 
     await prisma.$executeRaw`
       INSERT INTO course_grade_targets (user_id, course_id, target_score, scale, target_value)
-      VALUES (${USER_ID}, ${params.courseId}, ${targetScore}, ${scale}, ${targetValue})
+      VALUES (${getCurrentUserId()}, ${params.courseId}, ${targetScore}, ${scale}, ${targetValue})
       ON CONFLICT (user_id, course_id) DO UPDATE SET
         target_score = EXCLUDED.target_score,
         scale = EXCLUDED.scale,
@@ -1563,7 +1621,7 @@ export async function routes(app: FastifyInstance) {
     `;
 
     return {
-      userId: USER_ID,
+      userId: getCurrentUserId(),
       courseId: params.courseId,
       scale,
       targetValue,
@@ -1603,7 +1661,7 @@ export async function routes(app: FastifyInstance) {
       SELECT g.course_id, g.scale, g.grade_value, g.performance_score, g.weight, gc.name AS category_name
       FROM grade_items g
       LEFT JOIN grade_categories gc ON gc.id = g.category_id
-      WHERE g.user_id = ${USER_ID} AND g.term_id = ${termId}
+      WHERE g.user_id = ${getCurrentUserId()} AND g.term_id = ${termId}
     `;
 
     const trendRows = await prisma.$queryRaw<
@@ -1615,7 +1673,7 @@ export async function routes(app: FastifyInstance) {
     >`
       SELECT course_id, graded_on, performance_score
       FROM grade_items
-      WHERE user_id = ${USER_ID} AND term_id = ${termId}
+      WHERE user_id = ${getCurrentUserId()} AND term_id = ${termId}
       ORDER BY graded_on DESC, id DESC
     `;
 
@@ -1627,7 +1685,7 @@ export async function routes(app: FastifyInstance) {
     >`
       SELECT s."courseId" AS course_id, SUM(s."durationMinutes") AS total_minutes
       FROM "StudySession" s
-      WHERE s."userId" = ${USER_ID} AND s."startTime" >= ${fromDate} AND s."startTime" < ${toDate}
+      WHERE s."userId" = ${getCurrentUserId()} AND s."startTime" >= ${fromDate} AND s."startTime" < ${toDate}
       GROUP BY s."courseId"
     `;
 
@@ -1639,7 +1697,7 @@ export async function routes(app: FastifyInstance) {
     >`
       SELECT course_id, target_score
       FROM course_grade_targets
-      WHERE user_id = ${USER_ID}
+      WHERE user_id = ${getCurrentUserId()}
     `;
 
     const deadlineRows = await prisma.$queryRaw<
@@ -1650,7 +1708,7 @@ export async function routes(app: FastifyInstance) {
         COUNT(*) AS deadlines_count,
         SUM(CASE WHEN kind = 'exam' THEN 1 ELSE 0 END) AS exams_count
       FROM tasks
-      WHERE user_id = ${USER_ID}
+      WHERE user_id = ${getCurrentUserId()}
         AND status <> 'done'
         AND due_at IS NOT NULL
         AND due_at >= ${toDate}
@@ -1660,7 +1718,7 @@ export async function routes(app: FastifyInstance) {
     `;
 
     const courses = await prisma.course.findMany({
-      where: { userId: USER_ID },
+      where: { userId: getCurrentUserId() },
       orderBy: { name: "asc" },
       select: { id: true, name: true },
     });
@@ -1809,7 +1867,7 @@ export async function routes(app: FastifyInstance) {
     };
     const displayScale = normalizeGradeScale(query.displayScale);
     let termId = query.termId ? Number(query.termId) : NaN;
-    const riskSettings = await getGradeRiskSettings(USER_ID);
+    const riskSettings = await getGradeRiskSettings(getCurrentUserId());
 
     if (!riskSettings.riskEnabled) return [];
 
@@ -1817,7 +1875,7 @@ export async function routes(app: FastifyInstance) {
       const fallbackTerm = await prisma.$queryRaw<Array<{ id: number }>>`
         SELECT id
         FROM terms
-        WHERE user_id = ${USER_ID}
+        WHERE user_id = ${getCurrentUserId()}
         ORDER BY school_year DESC, position DESC, id DESC
         LIMIT 1
       `;
@@ -1830,7 +1888,7 @@ export async function routes(app: FastifyInstance) {
     >`
       SELECT id, school_year, position
       FROM terms
-      WHERE id = ${termId} AND user_id = ${USER_ID}
+      WHERE id = ${termId} AND user_id = ${getCurrentUserId()}
       LIMIT 1
     `;
     const currentTerm = termRows[0];
@@ -1841,7 +1899,7 @@ export async function routes(app: FastifyInstance) {
     >`
       SELECT id, school_year, position
       FROM terms
-      WHERE user_id = ${USER_ID} AND school_year = ${currentTerm.school_year}
+      WHERE user_id = ${getCurrentUserId()} AND school_year = ${currentTerm.school_year}
       ORDER BY position ASC, id ASC
     `;
     const resolvedLookback = resolveRiskLookbackTerms(
@@ -1865,7 +1923,7 @@ export async function routes(app: FastifyInstance) {
     const upcomingEnd = new Date(toDate.getTime() + 14 * 24 * 60 * 60 * 1000);
 
     const courses = await prisma.course.findMany({
-      where: { userId: USER_ID },
+      where: { userId: getCurrentUserId() },
       orderBy: { name: "asc" },
       select: { id: true, name: true },
     });
@@ -1887,7 +1945,7 @@ export async function routes(app: FastifyInstance) {
       SELECT g.term_id, g.course_id, g.scale, g.grade_value, g.performance_score, g.weight, gc.name AS category_name, g.is_final, g.final_type
       FROM grade_items g
       LEFT JOIN grade_categories gc ON gc.id = g.category_id
-      WHERE g.user_id = ${USER_ID} AND g.term_id IN (${Prisma.join(evaluationTermIds)})
+      WHERE g.user_id = ${getCurrentUserId()} AND g.term_id IN (${Prisma.join(evaluationTermIds)})
     `;
 
     const trendCurrentRows = await prisma.$queryRaw<
@@ -1895,7 +1953,7 @@ export async function routes(app: FastifyInstance) {
     >`
       SELECT course_id, performance_score, weight
       FROM grade_items
-      WHERE user_id = ${USER_ID} AND term_id = ${lookbackReferenceTermId}
+      WHERE user_id = ${getCurrentUserId()} AND term_id = ${lookbackReferenceTermId}
     `;
     const trendPreviousRows = trendPreviousTermId
       ? await prisma.$queryRaw<
@@ -1903,7 +1961,7 @@ export async function routes(app: FastifyInstance) {
         >`
           SELECT course_id, performance_score, weight
           FROM grade_items
-          WHERE user_id = ${USER_ID} AND term_id = ${trendPreviousTermId}
+          WHERE user_id = ${getCurrentUserId()} AND term_id = ${trendPreviousTermId}
         `
       : [];
 
@@ -1914,7 +1972,7 @@ export async function routes(app: FastifyInstance) {
       >`
         SELECT s."courseId" AS course_id, SUM(s."durationMinutes") AS total_minutes
         FROM "StudySession" s
-        WHERE s."userId" = ${USER_ID}
+        WHERE s."userId" = ${getCurrentUserId()}
           AND s."startTime" >= ${fromDate}
           AND s."startTime" < ${toDate}
         GROUP BY s."courseId"
@@ -1933,7 +1991,7 @@ export async function routes(app: FastifyInstance) {
           COUNT(*) AS deadlines_count,
           SUM(CASE WHEN kind = 'exam' THEN 1 ELSE 0 END) AS exams_count
         FROM tasks
-        WHERE user_id = ${USER_ID}
+        WHERE user_id = ${getCurrentUserId()}
           AND status <> 'done'
           AND due_at IS NOT NULL
           AND due_at >= ${toDate}
@@ -2203,7 +2261,7 @@ export async function routes(app: FastifyInstance) {
     >`
       SELECT id, school_year, name, position
       FROM terms
-      WHERE id = ${termId} AND user_id = ${USER_ID}
+      WHERE id = ${termId} AND user_id = ${getCurrentUserId()}
       LIMIT 1
     `;
     const term = termRows[0];
@@ -2231,7 +2289,7 @@ export async function routes(app: FastifyInstance) {
     >`
       SELECT id, position
       FROM terms
-      WHERE user_id = ${USER_ID} AND school_year = ${term.school_year}
+      WHERE user_id = ${getCurrentUserId()} AND school_year = ${term.school_year}
       ORDER BY position ASC, id ASC
     `;
     const currentIndex = termsInYear.findIndex((item) => item.id === term.id);
@@ -2260,7 +2318,7 @@ export async function routes(app: FastifyInstance) {
       FROM grade_items g
       INNER JOIN "Course" c ON c.id = g.course_id
       LEFT JOIN grade_categories gc ON gc.id = g.category_id
-      WHERE g.user_id = ${USER_ID} AND g.term_id = ${term.id}
+      WHERE g.user_id = ${getCurrentUserId()} AND g.term_id = ${term.id}
       ORDER BY c.name ASC, g.graded_on DESC, g.id DESC
     `;
     const previousRows = previousTermId
@@ -2286,7 +2344,7 @@ export async function routes(app: FastifyInstance) {
           FROM grade_items g
           INNER JOIN "Course" c ON c.id = g.course_id
           LEFT JOIN grade_categories gc ON gc.id = g.category_id
-          WHERE g.user_id = ${USER_ID} AND g.term_id = ${previousTermId}
+          WHERE g.user_id = ${getCurrentUserId()} AND g.term_id = ${previousTermId}
           ORDER BY c.name ASC, g.graded_on DESC, g.id DESC
         `
       : [];
@@ -2442,12 +2500,12 @@ export async function routes(app: FastifyInstance) {
     const weekEnd = new Date(weekStart.getTime() + 7 * 24 * 60 * 60 * 1000);
 
     await prisma.course.findFirstOrThrow({
-      where: { id: body.courseId, userId: USER_ID },
+      where: { id: body.courseId, userId: getCurrentUserId() },
       select: { id: true },
     });
 
     const settings = await prisma.settings.findUnique({
-      where: { userId: USER_ID },
+      where: { userId: getCurrentUserId() },
       select: { shortSessionMinutes: true },
     });
     const sessionLength = settings?.shortSessionMinutes ?? 45;
@@ -2462,14 +2520,14 @@ export async function routes(app: FastifyInstance) {
     >`
       SELECT id, start_time, end_time
       FROM planned_study_blocks
-      WHERE user_id = ${USER_ID}
+      WHERE user_id = ${getCurrentUserId()}
         AND start_time >= ${weekStart}
         AND start_time < ${weekEnd}
       ORDER BY start_time ASC
     `;
 
     const targets = await prisma.dailyTarget.findMany({
-      where: { userId: USER_ID },
+      where: { userId: getCurrentUserId() },
       select: { weekday: true, targetMinutes: true },
     });
     const targetByDay = new Map<number, number>(
@@ -2523,12 +2581,12 @@ export async function routes(app: FastifyInstance) {
 
       await prisma.$executeRaw`
         INSERT INTO planned_study_blocks (user_id, course_id, activity_id, start_time, end_time, note)
-        VALUES (${USER_ID}, ${body.courseId}, ${null}, ${slot.start}, ${slot.end}, ${`Auto-added ${chunkMinutes}m from recommendations`})
+        VALUES (${getCurrentUserId()}, ${body.courseId}, ${null}, ${slot.start}, ${slot.end}, ${`Auto-added ${chunkMinutes}m from recommendations`})
       `;
       const inserted = await prisma.$queryRaw<Array<{ id: number }>>`
         SELECT id
         FROM planned_study_blocks
-        WHERE user_id = ${USER_ID}
+        WHERE user_id = ${getCurrentUserId()}
         ORDER BY id DESC
         LIMIT 1
       `;
@@ -2570,7 +2628,7 @@ export async function routes(app: FastifyInstance) {
     >`
       SELECT id, user_id, course_id, activity_id, start_time, end_time, note, created_at
       FROM planned_study_blocks
-      WHERE user_id = ${USER_ID}
+      WHERE user_id = ${getCurrentUserId()}
       ORDER BY start_time ASC
     `;
 
@@ -2585,7 +2643,7 @@ export async function routes(app: FastifyInstance) {
 
     const sessions = await prisma.studySession.findMany({
       where: {
-        userId: USER_ID,
+        userId: getCurrentUserId(),
         ...(from || to
           ? {
               startTime: {
@@ -2599,13 +2657,13 @@ export async function routes(app: FastifyInstance) {
     });
 
     const courses = await prisma.course.findMany({
-      where: { userId: USER_ID },
+      where: { userId: getCurrentUserId() },
       orderBy: { name: "asc" },
     });
     const courseById = new Map(courses.map((course) => [course.id, course]));
 
     const activities = await prisma.activity.findMany({
-      where: { userId: USER_ID },
+      where: { userId: getCurrentUserId() },
       include: { course: true },
     });
     const activityById = new Map(activities.map((activity) => [activity.id, activity]));
@@ -2676,10 +2734,11 @@ export async function routes(app: FastifyInstance) {
 
     const start = new Date(body.startTime);
     const end = new Date(body.endTime);
+    await requireOwnedLinks([["course", body.courseId], ["activity", body.activityId]]);
 
     await prisma.$executeRaw`
       INSERT INTO planned_study_blocks (user_id, course_id, activity_id, start_time, end_time, note)
-      VALUES (${USER_ID}, ${body.courseId}, ${body.activityId ?? null}, ${start}, ${end}, ${
+      VALUES (${getCurrentUserId()}, ${body.courseId}, ${body.activityId ?? null}, ${start}, ${end}, ${
       body.note?.trim() || null
     })
     `;
@@ -2691,7 +2750,7 @@ export async function routes(app: FastifyInstance) {
     >`
       SELECT id
       FROM planned_study_blocks
-      WHERE user_id = ${USER_ID}
+      WHERE user_id = ${getCurrentUserId()}
       ORDER BY id DESC
       LIMIT 1
     `;
@@ -2735,6 +2794,7 @@ export async function routes(app: FastifyInstance) {
 
     const start = new Date(body.startTime);
     const end = new Date(body.endTime);
+    await requireOwnedLinks([["course", body.courseId], ["activity", body.activityId]]);
 
     await prisma.$executeRaw`
       UPDATE planned_study_blocks
@@ -2743,7 +2803,7 @@ export async function routes(app: FastifyInstance) {
           start_time = ${start},
           end_time = ${end},
           note = ${body.note?.trim() || null}
-      WHERE id = ${Number(params.id)} AND user_id = ${USER_ID}
+      WHERE id = ${Number(params.id)} AND user_id = ${getCurrentUserId()}
     `;
 
     const course = await prisma.course.findUnique({ where: { id: body.courseId } });
@@ -2771,7 +2831,7 @@ export async function routes(app: FastifyInstance) {
     const params = req.params as { id: string };
     await prisma.$executeRaw`
       DELETE FROM planned_study_blocks
-      WHERE id = ${Number(params.id)} AND user_id = ${USER_ID}
+      WHERE id = ${Number(params.id)} AND user_id = ${getCurrentUserId()}
     `;
     return { ok: true };
   });
@@ -2793,7 +2853,7 @@ export async function routes(app: FastifyInstance) {
     >`
       SELECT id, user_id, course_id, activity_id, start_time, end_time
       FROM planned_study_blocks
-      WHERE user_id = ${USER_ID}
+      WHERE user_id = ${getCurrentUserId()}
       ORDER BY start_time ASC
     `;
 
@@ -2815,7 +2875,7 @@ export async function routes(app: FastifyInstance) {
 
     const sessions = await prisma.studySession.findMany({
       where: {
-        userId: USER_ID,
+        userId: getCurrentUserId(),
         ...(from || to
           ? {
               startTime: {
@@ -2901,7 +2961,7 @@ export async function routes(app: FastifyInstance) {
     >`
       SELECT id, user_id, title, description, kind, status, progress, priority, due_at, course_id, activity_id, spent_minutes, created_at, updated_at
       FROM tasks
-      WHERE user_id = ${USER_ID}
+      WHERE user_id = ${getCurrentUserId()}
       ORDER BY
         CASE WHEN due_at IS NULL THEN 1 ELSE 0 END ASC,
         due_at ASC,
@@ -2921,7 +2981,7 @@ export async function routes(app: FastifyInstance) {
         >`
           SELECT id, task_id, title, done, sort_order
           FROM task_subtasks
-          WHERE user_id = ${USER_ID}
+          WHERE user_id = ${getCurrentUserId()}
             AND task_id IN (${Prisma.join(taskIds)})
           ORDER BY task_id ASC, sort_order ASC, id ASC
         `
@@ -2989,6 +3049,7 @@ export async function routes(app: FastifyInstance) {
     };
 
     const title = body.title?.trim();
+    await requireOwnedLinks([["course", body.courseId], ["activity", body.activityId]]);
     if (!title) {
       return reply.code(400).send({ error: "Task title is required." });
     }
@@ -3003,7 +3064,7 @@ export async function routes(app: FastifyInstance) {
     await prisma.$executeRaw`
       INSERT INTO tasks (user_id, title, description, kind, status, progress, priority, due_at, course_id, activity_id, spent_minutes)
       VALUES (
-        ${USER_ID},
+        ${getCurrentUserId()},
         ${title},
         ${body.description?.trim() || null},
         ${kind},
@@ -3020,7 +3081,7 @@ export async function routes(app: FastifyInstance) {
     const rows = await prisma.$queryRaw<Array<{ id: number }>>`
       SELECT id
       FROM tasks
-      WHERE user_id = ${USER_ID}
+      WHERE user_id = ${getCurrentUserId()}
       ORDER BY id DESC
       LIMIT 1
     `;
@@ -3031,7 +3092,7 @@ export async function routes(app: FastifyInstance) {
     for (let index = 0; index < subtasks.length; index += 1) {
       await prisma.$executeRaw`
         INSERT INTO task_subtasks (user_id, task_id, title, done, sort_order)
-        VALUES (${USER_ID}, ${taskId}, ${subtasks[index]}, 0, ${index})
+        VALUES (${getCurrentUserId()}, ${taskId}, ${subtasks[index]}, ${false}, ${index})
       `;
     }
 
@@ -3073,6 +3134,7 @@ export async function routes(app: FastifyInstance) {
       activityId?: string | null;
       timeSpentMinutes?: number;
     };
+    await requireOwnedLinks([["course", body.courseId], ["activity", body.activityId]]);
 
     const taskId = Number(params.id);
     if (!Number.isInteger(taskId)) {
@@ -3095,7 +3157,7 @@ export async function routes(app: FastifyInstance) {
     >`
       SELECT title, description, kind, status, progress, priority, due_at, course_id, activity_id, spent_minutes
       FROM tasks
-      WHERE id = ${taskId} AND user_id = ${USER_ID}
+      WHERE id = ${taskId} AND user_id = ${getCurrentUserId()}
       LIMIT 1
     `;
     const row = existing[0];
@@ -3134,7 +3196,7 @@ export async function routes(app: FastifyInstance) {
         course_id = ${next.courseId},
         activity_id = ${next.activityId},
         spent_minutes = ${next.timeSpentMinutes}
-      WHERE id = ${taskId} AND user_id = ${USER_ID}
+      WHERE id = ${taskId} AND user_id = ${getCurrentUserId()}
     `;
 
     return { id: String(taskId), ...next, dueAt: next.dueAt ? next.dueAt.toISOString() : null };
@@ -3148,15 +3210,15 @@ export async function routes(app: FastifyInstance) {
     }
     await prisma.$executeRaw`
       DELETE FROM task_subtasks
-      WHERE user_id = ${USER_ID} AND task_id = ${taskId}
+      WHERE user_id = ${getCurrentUserId()} AND task_id = ${taskId}
     `;
     await prisma.$executeRaw`
       DELETE FROM reminders
-      WHERE user_id = ${USER_ID} AND task_id = ${taskId}
+      WHERE user_id = ${getCurrentUserId()} AND task_id = ${taskId}
     `;
     await prisma.$executeRaw`
       DELETE FROM tasks
-      WHERE user_id = ${USER_ID} AND id = ${taskId}
+      WHERE user_id = ${getCurrentUserId()} AND id = ${taskId}
     `;
     return { ok: true };
   });
@@ -3166,6 +3228,7 @@ export async function routes(app: FastifyInstance) {
     const body = req.body as { title?: string };
     const taskId = Number(params.id);
     const title = body.title?.trim();
+    await requireOwnedLinks([["task", taskId]]);
     if (!Number.isInteger(taskId) || !title) {
       return reply.code(400).send({ error: "Valid task id and subtask title are required." });
     }
@@ -3173,19 +3236,19 @@ export async function routes(app: FastifyInstance) {
     const countRows = await prisma.$queryRaw<Array<{ count: number }>>`
       SELECT COUNT(*) AS count
       FROM task_subtasks
-      WHERE user_id = ${USER_ID} AND task_id = ${taskId}
+      WHERE user_id = ${getCurrentUserId()} AND task_id = ${taskId}
     `;
     const count = Number(countRows[0]?.count ?? 0);
 
     await prisma.$executeRaw`
       INSERT INTO task_subtasks (user_id, task_id, title, done, sort_order)
-      VALUES (${USER_ID}, ${taskId}, ${title}, 0, ${count ?? 0})
+      VALUES (${getCurrentUserId()}, ${taskId}, ${title}, ${false}, ${count ?? 0})
     `;
 
     const rows = await prisma.$queryRaw<Array<{ id: number }>>`
       SELECT id
       FROM task_subtasks
-      WHERE user_id = ${USER_ID} AND task_id = ${taskId}
+      WHERE user_id = ${getCurrentUserId()} AND task_id = ${taskId}
       ORDER BY id DESC
       LIMIT 1
     `;
@@ -3214,7 +3277,7 @@ export async function routes(app: FastifyInstance) {
         title = COALESCE(${body.title?.trim() || null}, title),
         done = COALESCE(${typeof body.done === "boolean" ? body.done : null}, done),
         sort_order = COALESCE(${Number.isFinite(body.sortOrder) ? Math.round(Number(body.sortOrder)) : null}, sort_order)
-      WHERE id = ${subtaskId} AND task_id = ${taskId} AND user_id = ${USER_ID}
+      WHERE id = ${subtaskId} AND task_id = ${taskId} AND user_id = ${getCurrentUserId()}
     `;
 
     const rows = await prisma.$queryRaw<
@@ -3222,7 +3285,7 @@ export async function routes(app: FastifyInstance) {
     >`
       SELECT id, task_id, title, done, sort_order
       FROM task_subtasks
-      WHERE id = ${subtaskId} AND task_id = ${taskId} AND user_id = ${USER_ID}
+      WHERE id = ${subtaskId} AND task_id = ${taskId} AND user_id = ${getCurrentUserId()}
       LIMIT 1
     `;
     const row = rows[0];
@@ -3247,7 +3310,7 @@ export async function routes(app: FastifyInstance) {
 
     await prisma.$executeRaw`
       DELETE FROM task_subtasks
-      WHERE id = ${subtaskId} AND task_id = ${taskId} AND user_id = ${USER_ID}
+      WHERE id = ${subtaskId} AND task_id = ${taskId} AND user_id = ${getCurrentUserId()}
     `;
     return { ok: true };
   });
@@ -3272,7 +3335,7 @@ export async function routes(app: FastifyInstance) {
     >`
       SELECT id, title, note, course_id, activity_id, day_of_week, start_time, end_time, rotation_interval_days, rotation_offset, is_active, created_at, updated_at
       FROM schedule_blocks
-      WHERE user_id = ${USER_ID}
+      WHERE user_id = ${getCurrentUserId()}
       ORDER BY day_of_week ASC, start_time ASC
     `;
 
@@ -3311,6 +3374,7 @@ export async function routes(app: FastifyInstance) {
     const startTime = body.startTime?.trim();
     const endTime = body.endTime?.trim();
     const dayOfWeek = Number(body.dayOfWeek);
+    await requireOwnedLinks([["course", body.courseId], ["activity", body.activityId]]);
     if (!title || !startTime || !endTime || !Number.isInteger(dayOfWeek) || dayOfWeek < 1 || dayOfWeek > 7) {
       return reply.code(400).send({ error: "Invalid schedule block payload." });
     }
@@ -3320,7 +3384,7 @@ export async function routes(app: FastifyInstance) {
         user_id, title, note, course_id, activity_id, day_of_week, start_time, end_time, rotation_interval_days, rotation_offset, is_active
       )
       VALUES (
-        ${USER_ID},
+        ${getCurrentUserId()},
         ${title},
         ${body.note?.trim() || null},
         ${body.courseId ?? null},
@@ -3336,7 +3400,7 @@ export async function routes(app: FastifyInstance) {
     const rows = await prisma.$queryRaw<Array<{ id: number }>>`
       SELECT id
       FROM schedule_blocks
-      WHERE user_id = ${USER_ID}
+      WHERE user_id = ${getCurrentUserId()}
       ORDER BY id DESC
       LIMIT 1
     `;
@@ -3357,6 +3421,7 @@ export async function routes(app: FastifyInstance) {
       rotationOffset?: number;
       isActive?: boolean;
     };
+    await requireOwnedLinks([["course", body.courseId], ["activity", body.activityId]]);
     const blockId = Number(params.id);
     if (!Number.isInteger(blockId)) {
       return reply.code(400).send({ error: "Invalid schedule block id." });
@@ -3378,7 +3443,7 @@ export async function routes(app: FastifyInstance) {
     >`
       SELECT title, note, course_id, activity_id, day_of_week, start_time, end_time, rotation_interval_days, rotation_offset, is_active
       FROM schedule_blocks
-      WHERE id = ${blockId} AND user_id = ${USER_ID}
+      WHERE id = ${blockId} AND user_id = ${getCurrentUserId()}
       LIMIT 1
     `;
     const row = existing[0];
@@ -3397,7 +3462,7 @@ export async function routes(app: FastifyInstance) {
         rotation_interval_days = ${body.rotationIntervalDays === undefined ? row.rotation_interval_days : body.rotationIntervalDays ?? null},
         rotation_offset = ${Number.isFinite(body.rotationOffset) ? Math.max(0, Math.round(Number(body.rotationOffset))) : row.rotation_offset},
         is_active = ${typeof body.isActive === "boolean" ? body.isActive : row.is_active}
-      WHERE id = ${blockId} AND user_id = ${USER_ID}
+      WHERE id = ${blockId} AND user_id = ${getCurrentUserId()}
     `;
 
     return { ok: true };
@@ -3411,11 +3476,11 @@ export async function routes(app: FastifyInstance) {
     }
     await prisma.$executeRaw`
       DELETE FROM reminders
-      WHERE user_id = ${USER_ID} AND schedule_block_id = ${blockId}
+      WHERE user_id = ${getCurrentUserId()} AND schedule_block_id = ${blockId}
     `;
     await prisma.$executeRaw`
       DELETE FROM schedule_blocks
-      WHERE user_id = ${USER_ID} AND id = ${blockId}
+      WHERE user_id = ${getCurrentUserId()} AND id = ${blockId}
     `;
     return { ok: true };
   });
@@ -3438,7 +3503,7 @@ export async function routes(app: FastifyInstance) {
     >`
       SELECT id, task_id, schedule_block_id, title, remind_at, repeat_rule, next_trigger_at, delivered, last_triggered_at, created_at, updated_at
       FROM reminders
-      WHERE user_id = ${USER_ID}
+      WHERE user_id = ${getCurrentUserId()}
       ORDER BY COALESCE(next_trigger_at, remind_at) ASC, id ASC
     `;
     return rows.map((row) => ({
@@ -3467,6 +3532,7 @@ export async function routes(app: FastifyInstance) {
       repeatRule?: string;
     };
     const title = body.title?.trim();
+    await requireOwnedLinks([["task", body.taskId ? Number(body.taskId) : null], ["scheduleBlock", body.scheduleBlockId ? Number(body.scheduleBlockId) : null]]);
     const remindAt = body.remindAt ? new Date(body.remindAt) : null;
     if (!title || !remindAt) {
       return reply.code(400).send({ error: "Reminder title and remindAt are required." });
@@ -3479,20 +3545,20 @@ export async function routes(app: FastifyInstance) {
         user_id, task_id, schedule_block_id, title, remind_at, repeat_rule, next_trigger_at, delivered
       )
       VALUES (
-        ${USER_ID},
+        ${getCurrentUserId()},
         ${body.taskId ? Number(body.taskId) : null},
         ${body.scheduleBlockId ? Number(body.scheduleBlockId) : null},
         ${title},
         ${remindAt},
         ${repeatRule},
         ${nextTriggerAt},
-        ${0}
+        ${false}
       )
     `;
     const rows = await prisma.$queryRaw<Array<{ id: number }>>`
       SELECT id
       FROM reminders
-      WHERE user_id = ${USER_ID}
+      WHERE user_id = ${getCurrentUserId()}
       ORDER BY id DESC
       LIMIT 1
     `;
@@ -3509,6 +3575,7 @@ export async function routes(app: FastifyInstance) {
       repeatRule?: string;
       delivered?: boolean;
     };
+    await requireOwnedLinks([["task", body.taskId ? Number(body.taskId) : null], ["scheduleBlock", body.scheduleBlockId ? Number(body.scheduleBlockId) : null]]);
     const reminderId = Number(params.id);
     if (!Number.isInteger(reminderId)) {
       return reply.code(400).send({ error: "Invalid reminder id." });
@@ -3534,7 +3601,7 @@ export async function routes(app: FastifyInstance) {
     >`
       SELECT task_id, schedule_block_id, title, remind_at, repeat_rule, next_trigger_at, delivered
       FROM reminders
-      WHERE id = ${reminderId} AND user_id = ${USER_ID}
+      WHERE id = ${reminderId} AND user_id = ${getCurrentUserId()}
       LIMIT 1
     `;
     const row = existing[0];
@@ -3556,7 +3623,7 @@ export async function routes(app: FastifyInstance) {
         repeat_rule = ${nextRepeat},
         next_trigger_at = ${nextNextTrigger},
         delivered = ${typeof body.delivered === "boolean" ? body.delivered : row.delivered}
-      WHERE id = ${reminderId} AND user_id = ${USER_ID}
+      WHERE id = ${reminderId} AND user_id = ${getCurrentUserId()}
     `;
     return { ok: true };
   });
@@ -3569,7 +3636,7 @@ export async function routes(app: FastifyInstance) {
     }
     await prisma.$executeRaw`
       DELETE FROM reminders
-      WHERE id = ${reminderId} AND user_id = ${USER_ID}
+      WHERE id = ${reminderId} AND user_id = ${getCurrentUserId()}
     `;
     return { ok: true };
   });
@@ -3588,10 +3655,10 @@ export async function routes(app: FastifyInstance) {
     >`
       SELECT id, title, remind_at, repeat_rule, next_trigger_at
       FROM reminders
-      WHERE user_id = ${USER_ID}
+      WHERE user_id = ${getCurrentUserId()}
         AND next_trigger_at IS NOT NULL
         AND next_trigger_at <= ${now}
-        AND delivered = 0
+        AND delivered = FALSE
       ORDER BY next_trigger_at ASC
     `;
 
@@ -3600,8 +3667,8 @@ export async function routes(app: FastifyInstance) {
       if (repeatRule === "none") {
         await prisma.$executeRaw`
           UPDATE reminders
-          SET delivered = 1, last_triggered_at = ${now}, next_trigger_at = NULL
-          WHERE user_id = ${USER_ID} AND id = ${reminder.id}
+          SET delivered = TRUE, last_triggered_at = ${now}, next_trigger_at = NULL
+          WHERE user_id = ${getCurrentUserId()} AND id = ${reminder.id}
         `;
       } else {
         const next = computeNextReminderTrigger(
@@ -3611,8 +3678,8 @@ export async function routes(app: FastifyInstance) {
         );
         await prisma.$executeRaw`
           UPDATE reminders
-          SET delivered = 0, last_triggered_at = ${now}, next_trigger_at = ${next}
-          WHERE user_id = ${USER_ID} AND id = ${reminder.id}
+          SET delivered = FALSE, last_triggered_at = ${now}, next_trigger_at = ${next}
+          WHERE user_id = ${getCurrentUserId()} AND id = ${reminder.id}
         `;
       }
     }
@@ -3637,13 +3704,13 @@ export async function routes(app: FastifyInstance) {
       >`
         SELECT id, course_id, start_time, end_time, note
         FROM planned_study_blocks
-        WHERE user_id = ${USER_ID}
+        WHERE user_id = ${getCurrentUserId()}
           AND start_time >= ${from}
           AND start_time < ${to}
       `,
       prisma.studySession.findMany({
         where: {
-          userId: USER_ID,
+          userId: getCurrentUserId(),
           startTime: { gte: from, lt: to },
         },
         include: { course: true, activity: true },
@@ -3653,7 +3720,7 @@ export async function routes(app: FastifyInstance) {
       >`
         SELECT id, title, due_at, kind, status, priority
         FROM tasks
-        WHERE user_id = ${USER_ID}
+        WHERE user_id = ${getCurrentUserId()}
           AND due_at IS NOT NULL
           AND due_at >= ${from}
           AND due_at < ${to}
@@ -3664,7 +3731,7 @@ export async function routes(app: FastifyInstance) {
       >`
         SELECT id, title, next_trigger_at, remind_at
         FROM reminders
-        WHERE user_id = ${USER_ID}
+        WHERE user_id = ${getCurrentUserId()}
           AND COALESCE(next_trigger_at, remind_at) >= ${from}
           AND COALESCE(next_trigger_at, remind_at) < ${to}
         ORDER BY COALESCE(next_trigger_at, remind_at) ASC
@@ -3683,7 +3750,7 @@ export async function routes(app: FastifyInstance) {
       >`
         SELECT id, title, day_of_week, start_time, end_time, rotation_interval_days, rotation_offset, is_active
         FROM schedule_blocks
-        WHERE user_id = ${USER_ID}
+        WHERE user_id = ${getCurrentUserId()}
           AND is_active = 1
       `,
     ]);
@@ -3801,7 +3868,7 @@ export async function routes(app: FastifyInstance) {
 
     return prisma.studySession.findMany({
       where: {
-        userId: USER_ID,
+        userId: getCurrentUserId(),
         ...(q.courseId ? { courseId: q.courseId } : {}),
         ...(noteQuery ? { note: { contains: noteQuery } } : {}),
         ...(q.from || q.to
@@ -3830,6 +3897,7 @@ export async function routes(app: FastifyInstance) {
     };
 
     const start = new Date(body.startTime);
+    await requireOwnedLinks([["course", body.courseId], ["activity", body.activityId], ["task", body.taskId ? Number(body.taskId) : null]]);
     const end = new Date(body.endTime);
     const breakM = Math.max(0, Number(body.breakMinutes ?? 0));
 
@@ -3840,7 +3908,7 @@ export async function routes(app: FastifyInstance) {
 
     const created = await prisma.studySession.create({
       data: {
-        userId: USER_ID,
+        userId: getCurrentUserId(),
         courseId: body.courseId,
         activityId: body.activityId ?? null,
         startTime: start,
@@ -3852,9 +3920,9 @@ export async function routes(app: FastifyInstance) {
       include: { course: true, activity: true },
     });
 
-    await recomputeAndStoreAchievements(USER_ID);
-    await recomputeAndStoreStreak(USER_ID);
-    await recomputeAndStoreProductivity(USER_ID);
+    await recomputeAndStoreAchievements(getCurrentUserId());
+    await recomputeAndStoreStreak(getCurrentUserId());
+    await recomputeAndStoreProductivity(getCurrentUserId());
 
     const taskId = body.taskId ? Number(body.taskId) : NaN;
     if (Number.isInteger(taskId)) {
@@ -3863,7 +3931,7 @@ export async function routes(app: FastifyInstance) {
       >`
         SELECT progress, status, spent_minutes
         FROM tasks
-        WHERE id = ${taskId} AND user_id = ${USER_ID}
+        WHERE id = ${taskId} AND user_id = ${getCurrentUserId()}
         LIMIT 1
       `;
 
@@ -3889,7 +3957,7 @@ export async function routes(app: FastifyInstance) {
             spent_minutes = ${nextSpentMinutes},
             progress = ${nextProgress},
             status = ${nextStatus}
-          WHERE id = ${taskId} AND user_id = ${USER_ID}
+          WHERE id = ${taskId} AND user_id = ${getCurrentUserId()}
         `;
       }
     }
@@ -3907,9 +3975,10 @@ export async function routes(app: FastifyInstance) {
       breakMinutes?: number;
       note?: string;
     };
+    await requireOwnedLinks([["course", body.courseId], ["activity", body.activityId]]);
 
     await prisma.studySession.findFirstOrThrow({
-      where: { id: params.id, userId: USER_ID },
+      where: { id: params.id, userId: getCurrentUserId() },
     });
 
     const start = new Date(body.startTime);
@@ -3935,18 +4004,18 @@ export async function routes(app: FastifyInstance) {
       include: { course: true, activity: true },
     });
 
-    await recomputeAndStoreAchievements(USER_ID);
-    await recomputeAndStoreStreak(USER_ID);
-    await recomputeAndStoreProductivity(USER_ID);
+    await recomputeAndStoreAchievements(getCurrentUserId());
+    await recomputeAndStoreStreak(getCurrentUserId());
+    await recomputeAndStoreProductivity(getCurrentUserId());
     return updated;
   });
 
   app.get("/sessions/:id/distractions", async (req) => {
     const params = req.params as { id: string };
     await prisma.studySession.findFirstOrThrow({
-      where: { id: params.id, userId: USER_ID },
+      where: { id: params.id, userId: getCurrentUserId() },
     });
-    return getSessionDistractions(USER_ID, params.id);
+    return getSessionDistractions(getCurrentUserId(), params.id);
   });
 
   app.post("/sessions/:id/distractions", async (req, reply) => {
@@ -3958,7 +4027,7 @@ export async function routes(app: FastifyInstance) {
     };
 
     await prisma.studySession.findFirstOrThrow({
-      where: { id: params.id, userId: USER_ID },
+      where: { id: params.id, userId: getCurrentUserId() },
     });
 
     if (!isDistractionType(body.type)) {
@@ -3968,7 +4037,7 @@ export async function routes(app: FastifyInstance) {
     const minutesLost = Math.max(0, Math.round(Number(body.minutesLost ?? 0)));
 
     const result = await addDistraction({
-      userId: USER_ID,
+      userId: getCurrentUserId(),
       sessionId: params.id,
       type: body.type,
       minutesLost,
