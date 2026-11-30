@@ -1,7 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import type { MultipartFile } from "@fastify/multipart";
 import { Prisma } from "@prisma/client";
-import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { recomputeAndStoreAchievements } from "./achievements.js";
 import { prisma } from "./db.js";
@@ -41,35 +40,27 @@ import {
 import { recomputeAndStoreStreak } from "./streak.js";
 import { getCurrentUserId } from "./request-identity.js";
 
-const require = createRequire(import.meta.url);
-const createTesseractWorker = require("tesseract.js-node") as (options: {
-  tessdata: string | Buffer;
-  languages: string[];
-}) => Promise<{ recognize: (input: string | Buffer, language: string) => string }>;
-const tesseractJs = require("tesseract.js") as {
-  createWorker: (
-    langs?: string | string[],
-    oem?: number,
-    options?: Record<string, unknown>,
-    config?: Record<string, unknown>,
-  ) => Promise<{
-    setParameters: (params: Record<string, string>) => Promise<unknown>;
-    recognize: (
-      image: Buffer,
-      options?: Record<string, unknown>,
-    ) => Promise<{ data: { text: string } }>;
-  }>;
+type TesseractWorker = { recognize: (input: string | Buffer, language: string) => string };
+type TesseractJsWorker = {
+  setParameters: (params: Record<string, string>) => Promise<unknown>;
+  recognize: (image: Buffer, options?: Record<string, unknown>) => Promise<{ data: { text: string } }>;
 };
+let createTesseractWorkerPromise: Promise<(options: { tessdata: string | Buffer; languages: string[] }) => Promise<TesseractWorker>> | undefined;
+let tesseractJsPromise: Promise<{ createWorker: (langs?: string | string[], oem?: number, options?: Record<string, unknown>, config?: Record<string, unknown>) => Promise<TesseractJsWorker> }> | undefined;
+
+async function getTesseractNodeWorker() {
+  createTesseractWorkerPromise ??= import("tesseract.js-node").then((module) => module.default as (options: { tessdata: string | Buffer; languages: string[] }) => Promise<TesseractWorker>);
+  return createTesseractWorkerPromise;
+}
+
+async function getTesseractJs() {
+  tesseractJsPromise ??= import("tesseract.js").then((module) => module.default as { createWorker: (langs?: string | string[], oem?: number, options?: Record<string, unknown>, config?: Record<string, unknown>) => Promise<TesseractJsWorker> });
+  return tesseractJsPromise;
+}
 const defaultTessdataDir = fileURLToPath(new URL("../tessdata", import.meta.url));
 const ocrTessdataDir = process.env.OCR_TESSDATA_DIR ?? defaultTessdataDir;
-let ocrWorkerPromise: Promise<{ recognize: (input: string | Buffer, language: string) => string }> | null = null;
-let shkoloPdfOcrWorkerPromise: Promise<{
-  setParameters: (params: Record<string, string>) => Promise<unknown>;
-  recognize: (
-    image: Buffer,
-    options?: Record<string, unknown>,
-  ) => Promise<{ data: { text: string } }>;
-}> | null = null;
+let ocrWorkerPromise: Promise<TesseractWorker> | null = null;
+let shkoloPdfOcrWorkerPromise: Promise<TesseractJsWorker> | null = null;
 
 function overlapMinutes(
   aStart: Date,
@@ -175,9 +166,9 @@ function splitMinutes(totalMinutes: number, sessionLength: number) {
   return chunks;
 }
 
-function getOcrWorker() {
+async function getOcrWorker() {
   if (!ocrWorkerPromise) {
-    ocrWorkerPromise = createTesseractWorker({
+    ocrWorkerPromise = (await getTesseractNodeWorker())({
       tessdata: ocrTessdataDir,
       languages: ["eng"],
     });
@@ -185,9 +176,9 @@ function getOcrWorker() {
   return ocrWorkerPromise;
 }
 
-function getShkoloPdfOcrWorker() {
+async function getShkoloPdfOcrWorker() {
   if (!shkoloPdfOcrWorkerPromise) {
-    shkoloPdfOcrWorkerPromise = tesseractJs.createWorker("bul+eng");
+    shkoloPdfOcrWorkerPromise = (await getTesseractJs()).createWorker("bul+eng");
   }
   return shkoloPdfOcrWorkerPromise;
 }
