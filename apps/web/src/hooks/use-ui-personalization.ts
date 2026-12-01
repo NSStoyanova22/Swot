@@ -4,7 +4,6 @@ import type { UiPreferencesDto } from '@/api/dtos'
 import { generateAccentShades, normalizeHexColor } from '@/theme/accent'
 
 const legacyDefaultAccents = new Set(['#e11d77', '#1f1b1d'])
-const legacyDefaultBackground = 'radial-gradient(circle at 0% 0%, rgba(253, 220, 229, 0.7), transparent 38%), radial-gradient(circle at 95% 10%, rgba(252, 231, 243, 0.7), transparent 34%)'
 
 export function useUiPersonalization(prefs: UiPreferencesDto | null | undefined) {
   useEffect(() => {
@@ -30,13 +29,8 @@ export function useUiPersonalization(prefs: UiPreferencesDto | null | undefined)
       root.style.removeProperty('--card-hover')
     }
 
-    const background = prefs.dashboardBackground.trim()
-    if (background && background !== legacyDefaultBackground) {
-      root.style.setProperty('--user-bg-accent', background)
-    } else {
-      root.style.removeProperty('--user-bg-accent')
-    }
-    root.setAttribute('data-density', prefs.layoutDensity)
-    root.setAttribute('data-widget-style', prefs.widgetStyle)
+    root.style.removeProperty('--user-bg-accent')
+    root.removeAttribute('data-density')
+    root.removeAttribute('data-widget-style')
   }, [prefs])
 }

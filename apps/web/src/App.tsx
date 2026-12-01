@@ -11,17 +11,15 @@ import {
   Gauge,
   GraduationCap,
   LayoutDashboard,
+  LogOut,
   Menu,
   PanelLeftClose,
   PanelLeftOpen,
-  RefreshCcw,
   Settings,
   X,
 } from 'lucide-react'
 
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { GlobalSearch } from '@/components/global-search'
 import { ThemeSwitcher } from '@/components/theme-switcher'
 import { getMe } from '@/api/me'
 import { getAuthSession, logout, type AuthSession } from '@/api/auth'
@@ -85,7 +83,7 @@ function WorkspaceApp({ authSession, onLogout }: { authSession: AuthSession; onL
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
   const [timerFullscreenActive, setTimerFullscreenActive] = useState(false)
   const [pendingEvidenceTarget, setPendingEvidenceTarget] = useState<EvidenceDeepLinkTarget | null>(null)
-  const sync = useSessionSync()
+  useSessionSync()
   const { setTheme } = useTheme()
   const meQuery = useQuery({
     queryKey: ['me'],
@@ -201,16 +199,6 @@ function WorkspaceApp({ authSession, onLogout }: { authSession: AuthSession; onL
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [])
 
-  const syncBadgeLabel = sync.isSyncing
-    ? `Syncing ${sync.pendingCount}`
-    : sync.pendingCount > 0
-      ? `Queued ${sync.pendingCount}`
-      : 'Synced'
-
-  const syncBadgeVariant = sync.pendingCount > 0 ? 'secondary' : 'outline'
-  const workspaceName = meQuery.data?.uiPreferences?.workspaceName || 'Swot'
-  const avatar = meQuery.data?.uiPreferences?.avatar || 'S'
-
   const renderActivePage = () => {
     if (activeNav === 'Settings') return (
       <SettingsPage />
@@ -274,23 +262,15 @@ function WorkspaceApp({ authSession, onLogout }: { authSession: AuthSession; onL
         <motion.aside
           layout
           className={cn(
-            'fixed inset-y-0 left-0 z-40 border-r border-border/70 bg-card/90 p-4 backdrop-blur-sm transition-all duration-200 md:static md:translate-x-0',
+            'fixed inset-y-0 left-0 z-40 flex h-screen flex-col border-r border-border/70 bg-card/90 p-4 backdrop-blur-sm transition-all duration-200 md:sticky md:top-0 md:translate-x-0',
             timerFullscreenActive && 'hidden',
             sidebarCollapsed ? 'md:w-20' : 'md:w-64',
             mobileSidebarOpen ? 'translate-x-0 w-64' : '-translate-x-full w-64',
           )}
           transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
         >
-          <div className="flex h-14 items-center justify-between gap-2 px-1">
-            <div className="flex items-center gap-2 overflow-hidden">
-              <div className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-primary/20 text-primary">
-                <span className="text-base leading-none">{avatar}</span>
-              </div>
-              <div className={cn('transition-opacity', sidebarCollapsed && 'md:hidden')}>
-                <p className="text-sm font-semibold">{workspaceName}</p>
-                <p className="text-xs text-muted-foreground">Focus Workspace</p>
-              </div>
-            </div>
+          <div className="flex h-14 shrink-0 items-center justify-between gap-2 px-1">
+            <p className={cn('text-lg font-bold tracking-[0.18em]', sidebarCollapsed && 'md:text-xs')}>SWOT</p>
             <Button
               variant="ghost"
               size="icon"
@@ -301,7 +281,7 @@ function WorkspaceApp({ authSession, onLogout }: { authSession: AuthSession; onL
             </Button>
           </div>
 
-          <nav className="mt-4 space-y-1">
+          <nav className="mt-4 min-h-0 flex-1 space-y-1 overflow-y-auto">
             {navigation.map((item) => (
               <motion.div key={item.name} whileHover={{ x: 2 }} whileTap={{ scale: 0.99 }}>
                 <Button
@@ -323,6 +303,22 @@ function WorkspaceApp({ authSession, onLogout }: { authSession: AuthSession; onL
               </motion.div>
             ))}
           </nav>
+
+          <div className="mt-auto shrink-0 space-y-2 border-t border-border/70 pt-3" title={authSession.user.email}>
+            <p className={cn('truncate text-xs text-muted-foreground', sidebarCollapsed && 'md:hidden')}>
+              {authSession.user.email}
+            </p>
+            <Button
+              variant="outline"
+              size={sidebarCollapsed ? 'icon' : 'sm'}
+              className={cn('w-full', sidebarCollapsed && 'md:w-9')}
+              onClick={onLogout}
+              aria-label="Sign out"
+            >
+              <LogOut className="h-4 w-4" />
+              <span className={cn(sidebarCollapsed && 'md:hidden')}>Sign out</span>
+            </Button>
+          </div>
         </motion.aside>
 
         <div className="flex min-w-0 flex-1 flex-col">
@@ -345,35 +341,10 @@ function WorkspaceApp({ authSession, onLogout }: { authSession: AuthSession; onL
                 {sidebarCollapsed ? <PanelLeftOpen className="h-4 w-4" /> : <PanelLeftClose className="h-4 w-4" />}
               </Button>
               <p className="text-sm font-medium text-muted-foreground">{navLabels[activeNav]}</p>
-              <Badge variant="outline" className="hidden md:inline-flex">{avatar} {workspaceName}</Badge>
             </div>
 
             <div className="flex items-center gap-2 md:gap-3">
-              <GlobalSearch
-                onNavigate={(target) => {
-                  setActiveNav(target)
-                  setPendingEvidenceTarget(null)
-                  setMobileSidebarOpen(false)
-                }}
-                onCreateSession={() => {
-                  setActiveNav('Sessions')
-                  setCreateSessionSignal((current) => current + 1)
-                }}
-                onStartTimer={() => {
-                  setActiveNav('Timer')
-                  setStartTimerSignal((current) => current + 1)
-                }}
-              />
-
               <ThemeSwitcher />
-
-              <span className="hidden max-w-40 truncate text-xs text-muted-foreground lg:inline" title={authSession.user.email}>{authSession.user.email}</span>
-              <Button variant="outline" size="sm" onClick={onLogout}>Sign out</Button>
-
-              <Badge variant={syncBadgeVariant} className="hidden sm:inline-flex">
-                {sync.isSyncing ? <RefreshCcw className="mr-1 h-3 w-3 animate-spin" /> : null}
-                {syncBadgeLabel}
-              </Badge>
               <Button
                 onClick={() => {
                   setActiveNav('Timer')
@@ -382,7 +353,7 @@ function WorkspaceApp({ authSession, onLogout }: { authSession: AuthSession; onL
               >
                 Start Timer
               </Button>
-              <Button variant="outline" size="icon" onClick={() => setShortcutsOpen(true)} aria-label="Show shortcuts">
+              <Button variant="outline" size="icon" onClick={() => setShortcutsOpen(true)} aria-label="Show keyboard shortcuts">
                 ?
               </Button>
             </div>
@@ -411,7 +382,6 @@ function WorkspaceApp({ authSession, onLogout }: { authSession: AuthSession; onL
             <DialogDescription>Use shortcuts to move faster across the app.</DialogDescription>
           </DialogHeader>
           <div className="mt-3 space-y-2 rounded-lg border border-border/70 bg-background/70 p-3 text-sm">
-            <p className="flex items-center justify-between"><span>Command palette</span> <kbd className="rounded border px-1.5 py-0.5 text-xs">Cmd/Ctrl + K</kbd></p>
             <p className="flex items-center justify-between"><span>Start timer</span> <kbd className="rounded border px-1.5 py-0.5 text-xs">Shift + T</kbd></p>
             <p className="flex items-center justify-between"><span>Log session</span> <kbd className="rounded border px-1.5 py-0.5 text-xs">Shift + L</kbd></p>
             <p className="flex items-center justify-between"><span>Navigate pages</span> <kbd className="rounded border px-1.5 py-0.5 text-xs">Alt + 1..0</kbd></p>

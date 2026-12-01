@@ -1,4 +1,4 @@
-import { createContext, createElement, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { createContext, createElement, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 
 import { applyTheme, getStoredTheme, normalizeTheme, storeTheme, type AppTheme } from '@/theme/applyTheme'
 
@@ -24,6 +24,9 @@ const ThemeContext = createContext<ThemeContextValue | null>(null)
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const [theme, setThemeState] = useState<ThemeName>(() => getStoredTheme())
+  const setTheme = useCallback((nextTheme: ThemeName) => {
+    setThemeState(normalizeTheme(nextTheme))
+  }, [])
 
   useEffect(() => {
     applyTheme(theme as AppTheme)
@@ -41,10 +44,10 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const value = useMemo<ThemeContextValue>(
     () => ({
       theme,
-      setTheme: (nextTheme) => setThemeState(normalizeTheme(nextTheme)),
+      setTheme,
       options: themeOptions,
     }),
-    [theme],
+    [theme, setTheme],
   )
 
   return createElement(ThemeContext.Provider, { value }, children)

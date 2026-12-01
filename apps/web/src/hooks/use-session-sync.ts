@@ -30,12 +30,7 @@ export function useSessionSync() {
       void refreshFromSync()
     }
 
-    const onOffline = () => {
-      queryClient.invalidateQueries({ queryKey: ['health'] })
-    }
-
     window.addEventListener('online', onOnline)
-    window.addEventListener('offline', onOffline)
 
     const interval = window.setInterval(() => {
       if (!navigator.onLine) return
@@ -45,7 +40,6 @@ export function useSessionSync() {
     void refreshFromSync()
     return () => {
       window.removeEventListener('online', onOnline)
-      window.removeEventListener('offline', onOffline)
       window.clearInterval(interval)
       syncManagerStarted = false
     }

@@ -2,34 +2,25 @@ import { useEffect, useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Check,
-  CheckCircle2,
-  Clock3,
   Copy,
   FileDown,
   Palette,
-  RefreshCcw,
   Save,
   Settings2,
   TriangleAlert,
   Volume2,
   VolumeX,
-  WifiOff,
 } from 'lucide-react'
 
 import { getMe, updatePreferences } from '@/api/me'
-import { getSessionSyncState } from '@/api/sessions'
 import { ApiError } from '@/api/client'
 import type { UpdatePreferencesDto } from '@/api/dtos'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useToast } from '@/components/ui/toast'
 import { useFocusSoundPreferences } from '@/hooks/use-focus-sound-preferences'
-import { useHealthQuery } from '@/hooks/use-health-query'
-import { useSessionSync } from '@/hooks/use-session-sync'
-import { useUiPersonalization } from '@/hooks/use-ui-personalization'
 import { type ThemeName, useTheme } from '@/hooks/use-theme'
 import { SettingsCard } from '@/features/settings/settings-card'
 import { generateAccentShades, normalizeHexColor } from '@/theme/accent'
@@ -127,34 +118,19 @@ function createFormFromMe(meData: Awaited<ReturnType<typeof getMe>>): UpdatePref
 export function SettingsPage() {
   const { toast } = useToast()
   const { preferences: soundPrefs, updatePreferences: updateSoundPrefs } = useFocusSoundPreferences()
-  const sync = useSessionSync()
   const { theme, setTheme, options: themeOptions } = useTheme()
   const queryClient = useQueryClient()
   const meQuery = useQuery({
     queryKey: ['me'],
     queryFn: ({ signal }) => getMe(signal),
   })
-  const health = useHealthQuery(true)
 
   const [form, setForm] = useState<UpdatePreferencesDto>(defaultForm)
   const [isInitialized, setIsInitialized] = useState(false)
   const [showCalendarLink, setShowCalendarLink] = useState(false)
   const [copied, setCopied] = useState(false)
   const [downloadingReport, setDownloadingReport] = useState(false)
-  const [syncActionPending, setSyncActionPending] = useState(false)
-  const [refreshStatusPending, setRefreshStatusPending] = useState(false)
   const [showDebug, setShowDebug] = useState(false)
-  useUiPersonalization({
-    workspaceName: form.uiPreferences?.workspaceName ?? 'Swot',
-    avatar: form.uiPreferences?.avatar ?? 'S',
-    accentColor: form.uiPreferences?.accentColor ?? '#3b82f6',
-    dashboardBackground:
-      form.uiPreferences?.dashboardBackground ??
-      'radial-gradient(circle at 0% 0%, rgba(219, 234, 254, 0.7), transparent 38%), radial-gradient(circle at 95% 10%, rgba(224, 242, 254, 0.7), transparent 34%)',
-    themePreset: form.uiPreferences?.themePreset ?? 'system',
-    widgetStyle: form.uiPreferences?.widgetStyle ?? 'soft',
-    layoutDensity: form.uiPreferences?.layoutDensity ?? 'comfortable',
-  })
 
   const calendarFeedUrl = useMemo(() => {
     const apiUrl = import.meta.env.VITE_API_URL as string | undefined
@@ -289,24 +265,6 @@ export function SettingsPage() {
 
   const canSave = !validationError && !mutation.isPending
 
-  const status = useMemo(() => {
-    if (health.isPending) {
-      return { label: 'Checking...', tone: 'outline' as const, icon: Clock3 }
-    }
-
-    if (health.isError || !health.data?.ok) {
-      return { label: 'Offline', tone: 'secondary' as const, icon: WifiOff }
-    }
-
-    return { label: 'Online', tone: 'default' as const, icon: CheckCircle2 }
-  }, [health.data?.ok, health.isError, health.isPending])
-
-  const syncLabel = sync.isSyncing
-    ? `Syncing ${sync.pendingCount} queued`
-    : sync.pendingCount > 0
-      ? `${sync.pendingCount} queued`
-      : 'Up to date'
-
   const accentPreview = useMemo(() => {
     const normalized = normalizeHexColor(form.uiPreferences?.accentColor)
     if (!normalized) return null
@@ -401,50 +359,6 @@ export function SettingsPage() {
       })
     } finally {
       setDownloadingReport(false)
-    }
-  }
-
-  const handleSyncNow = async () => {
-    setSyncActionPending(true)
-    try {
-      await sync.syncNow()
-      const latestSyncState = getSessionSyncState()
-      await queryClient.invalidateQueries({ queryKey: ['health'] })
-      toast({
-        variant: 'success',
-        title: 'Sync complete',
-        description: latestSyncState.pendingCount > 0 ? `${latestSyncState.pendingCount} session(s) still queued.` : 'Session queue is up to date.',
-      })
-    } catch (error) {
-      const message = error instanceof Error ? error.message : 'Could not sync queued sessions.'
-      toast({
-        variant: 'error',
-        title: 'Sync failed',
-        description: message,
-      })
-    } finally {
-      setSyncActionPending(false)
-    }
-  }
-
-  const handleRefreshStatus = async () => {
-    setRefreshStatusPending(true)
-    try {
-      await health.refetch()
-      toast({
-        variant: 'success',
-        title: 'Status refreshed',
-        description: 'API health status updated.',
-      })
-    } catch (error) {
-      const message = error instanceof Error ? error.message : 'Could not refresh API status.'
-      toast({
-        variant: 'error',
-        title: 'Refresh failed',
-        description: message,
-      })
-    } finally {
-      setRefreshStatusPending(false)
     }
   }
 
@@ -1008,10 +922,10 @@ export function SettingsPage() {
           title={
             <span className="inline-flex items-center gap-2">
               <Palette className="h-4 w-4 text-primary" />
-              Theme Engine
+              Theme
             </span>
           }
-          description="Choose and preview themes. Selection is saved locally."
+          description="Choose a theme. Theme and accent are saved to your signed-in account."
         >
           <div className="grid gap-2 sm:grid-cols-2">
             {themeOptions.map((option) => (
@@ -1052,41 +966,10 @@ export function SettingsPage() {
         </SettingsCard>
 
         <SettingsCard
-          title="Personalization Studio"
-          description="Live preview with accent, avatar, workspace, widget style, and density."
+          title="Accent color"
+          description="Choose an accent color. Theme and accent are saved to your signed-in account."
         >
-          <div className="grid gap-3 sm:grid-cols-2">
-            <label className="space-y-1.5">
-              <span className="text-xs font-medium text-muted-foreground">Workspace name</span>
-              <Input
-                value={form.uiPreferences?.workspaceName ?? ''}
-                onChange={(event) =>
-                  setForm((current) => ({
-                    ...current,
-                    uiPreferences: {
-                      ...current.uiPreferences,
-                      workspaceName: event.target.value,
-                    },
-                  }))
-                }
-              />
-            </label>
-            <label className="space-y-1.5">
-              <span className="text-xs font-medium text-muted-foreground">Avatar</span>
-              <Input
-                value={form.uiPreferences?.avatar ?? ''}
-                onChange={(event) =>
-                  setForm((current) => ({
-                    ...current,
-                    uiPreferences: {
-                      ...current.uiPreferences,
-                      avatar: event.target.value.replace(/(?:\p{Regional_Indicator}{2}|[0-9#*]\uFE0F?\u20E3|\p{Extended_Pictographic}(?:\uFE0F|\uFE0E)?\p{Emoji_Modifier}?(?:\u200D\p{Extended_Pictographic}(?:\uFE0F|\uFE0E)?\p{Emoji_Modifier}?)*)/gu, '').slice(0, 8),
-                    },
-                  }))
-                }
-                placeholder="Initials"
-              />
-            </label>
+          <div>
             <label className="space-y-1.5">
               <span className="text-xs font-medium text-muted-foreground">Accent color</span>
               <Input
@@ -1118,89 +1001,6 @@ export function SettingsPage() {
                 </div>
               ) : null}
             </label>
-            <label className="space-y-1.5">
-              <span className="text-xs font-medium text-muted-foreground">Theme preset</span>
-              <select
-                className="flex h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
-                value={form.uiPreferences?.themePreset ?? 'system'}
-                onChange={(event) =>
-                  setForm((current) => ({
-                    ...current,
-                    uiPreferences: {
-                      ...current.uiPreferences,
-                      themePreset: event.target.value as ThemeName,
-                    },
-                  }))
-                }
-              >
-                {themeOptions.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="space-y-1.5">
-              <span className="text-xs font-medium text-muted-foreground">Widget style</span>
-              <select
-                className="flex h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
-                value={form.uiPreferences?.widgetStyle ?? 'soft'}
-                onChange={(event) =>
-                  setForm((current) => ({
-                    ...current,
-                    uiPreferences: {
-                      ...current.uiPreferences,
-                      widgetStyle: event.target.value as 'soft' | 'glass' | 'flat',
-                    },
-                  }))
-                }
-              >
-                <option value="soft">Soft</option>
-                <option value="glass">Glass</option>
-                <option value="flat">Flat</option>
-              </select>
-            </label>
-            <label className="space-y-1.5">
-              <span className="text-xs font-medium text-muted-foreground">Layout density</span>
-              <select
-                className="flex h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
-                value={form.uiPreferences?.layoutDensity ?? 'comfortable'}
-                onChange={(event) =>
-                  setForm((current) => ({
-                    ...current,
-                    uiPreferences: {
-                      ...current.uiPreferences,
-                      layoutDensity: event.target.value as 'comfortable' | 'compact' | 'cozy',
-                    },
-                  }))
-                }
-              >
-                <option value="compact">Compact</option>
-                <option value="comfortable">Comfortable</option>
-                <option value="cozy">Cozy</option>
-              </select>
-            </label>
-          </div>
-          <label className="block space-y-1.5">
-            <span className="text-xs font-medium text-muted-foreground">Custom dashboard background</span>
-            <Input
-              value={form.uiPreferences?.dashboardBackground ?? ''}
-              onChange={(event) =>
-                setForm((current) => ({
-                  ...current,
-                  uiPreferences: {
-                    ...current.uiPreferences,
-                    dashboardBackground: event.target.value,
-                  },
-                }))
-              }
-            />
-          </label>
-          <div className="rounded-lg border border-border/70 p-3" style={{ backgroundImage: form.uiPreferences?.dashboardBackground }}>
-            <p className="text-sm font-semibold">
-              {form.uiPreferences?.avatar} {form.uiPreferences?.workspaceName}
-            </p>
-            <p className="text-xs text-muted-foreground">Live preview of your personal workspace identity.</p>
           </div>
         </SettingsCard>
 
@@ -1289,38 +1089,6 @@ export function SettingsPage() {
           </Button>
         </SettingsCard>
 
-        <SettingsCard
-          title="API Status"
-          description="Connection and sync health for settings persistence."
-          className="xl:sticky xl:top-20"
-        >
-          <div className="flex items-center justify-between rounded-lg border border-border/60 bg-background/80 p-3">
-            <div className="flex items-center gap-2">
-              <status.icon className="h-4 w-4 text-primary" />
-              <p className="text-sm font-medium">Service</p>
-            </div>
-            <Badge variant={status.tone}>{status.label}</Badge>
-          </div>
-          <p className="text-sm text-muted-foreground">
-            API URL: <span className="font-medium text-foreground">{import.meta.env.VITE_API_URL}</span>
-          </p>
-          <div className="flex items-center justify-between rounded-lg border border-border/60 bg-background/80 p-3">
-            <div className="flex items-center gap-2">
-              {sync.isSyncing ? <RefreshCcw className="h-4 w-4 animate-spin text-primary" /> : <Clock3 className="h-4 w-4 text-primary" />}
-              <p className="text-sm font-medium">Session Sync</p>
-            </div>
-            <Badge variant={sync.pendingCount > 0 ? 'secondary' : 'outline'}>{syncLabel}</Badge>
-          </div>
-          {sync.lastError ? <p className="text-xs text-muted-foreground">Last sync notice: {sync.lastError}</p> : null}
-          <div className="flex flex-wrap gap-2">
-            <Button variant="outline" onClick={handleSyncNow} disabled={sync.isSyncing || syncActionPending}>
-              {sync.isSyncing || syncActionPending ? 'Syncing...' : 'Sync now'}
-            </Button>
-            <Button variant="outline" onClick={handleRefreshStatus} disabled={health.isFetching || refreshStatusPending}>
-              {health.isFetching || refreshStatusPending ? 'Refreshing...' : 'Refresh status'}
-            </Button>
-          </div>
-        </SettingsCard>
       </div>
     </section>
   )
