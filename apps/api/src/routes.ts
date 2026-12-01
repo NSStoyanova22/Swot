@@ -2230,8 +2230,8 @@ export async function routes(app: FastifyInstance) {
         displayScale,
         includeTermGrade,
         method: includeTermGrade
-          ? "Course averages from Current grades + Term grade (1 item weight), then averaged across courses."
-          : "Course averages from Current grades only, then averaged across courses.",
+          ? "Overall average = sum of Current grades + Term grade values / number of included grades."
+          : "Overall average = sum of Current grade values / number of Current grades.",
         overallAverage: null,
         overallAverageNormalized: null,
         previousTermAverage: null,
@@ -2263,8 +2263,8 @@ export async function routes(app: FastifyInstance) {
         displayScale,
         includeTermGrade,
         method: includeTermGrade
-          ? "Course averages from Current grades + Term grade (1 item weight), then averaged across courses."
-          : "Course averages from Current grades only, then averaged across courses.",
+          ? "Overall average = sum of Current grades + Term grade values / number of included grades."
+          : "Overall average = sum of Current grade values / number of Current grades.",
         overallAverage: null,
         overallAverageNormalized: null,
         previousTermAverage: null,
@@ -2422,34 +2422,37 @@ export async function routes(app: FastifyInstance) {
       };
     });
 
-    const averageAcrossCourses = (rows: typeof ranked, key: "averageValue" | "averageNormalizedScore") => {
-      const values = rows
-        .map((row) => row[key])
-        .filter((value): value is number => value != null && Number.isFinite(value));
+    const averageAcrossGradeItems = (
+      byCourse: typeof currentByCourse | typeof previousByCourse,
+      key: "displayValue" | "performanceScore",
+    ) => {
+      const values = Array.from(byCourse.values())
+        .flatMap((course) => course.items)
+        .filter((item) => {
+          if (displayScale !== "bulgarian") return true;
+          const category = (item.categoryName ?? "").trim().toLocaleLowerCase("bg");
+          return category === "current" || (includeTermGrade && category === "term grade");
+        })
+        .map((item) =>
+          key === "performanceScore"
+            ? Number(item.performanceScore)
+            : item.scale === displayScale
+              ? Number(item.gradeValue)
+              : fromPerformanceScore(displayScale, Number(item.performanceScore)),
+        )
+        .filter((value) => Number.isFinite(value));
       if (!values.length) return null;
       return roundScore(values.reduce((sum, value) => sum + value, 0) / values.length);
     };
 
-    const overallAverage = averageAcrossCourses(ranked, "averageValue");
-    const overallAverageNormalized = averageAcrossCourses(ranked, "averageNormalizedScore");
+    const overallAverage = averageAcrossGradeItems(currentByCourse, "displayValue");
+    const overallAverageNormalized = averageAcrossGradeItems(currentByCourse, "performanceScore");
 
-    const previousRanked = Array.from(previousByCourse.entries()).map(([_, course]) =>
-      computeCourseAverage(course.items, { displayScale, includeTermGrade })
+    const previousTermAverage = averageAcrossGradeItems(previousByCourse, "displayValue");
+    const previousTermAverageNormalized = averageAcrossGradeItems(
+      previousByCourse,
+      "performanceScore",
     );
-    const previousAverageValues = previousRanked
-      .map((row) => row.averageValue)
-      .filter((value): value is number => value != null && Number.isFinite(value));
-    const previousNormalizedValues = previousRanked
-      .map((row) => row.normalizedScore)
-      .filter((value): value is number => value != null && Number.isFinite(value));
-    const previousTermAverage = previousAverageValues.length
-      ? roundScore(previousAverageValues.reduce((sum, value) => sum + value, 0) / previousAverageValues.length)
-      : null;
-    const previousTermAverageNormalized = previousNormalizedValues.length
-      ? roundScore(
-          previousNormalizedValues.reduce((sum, value) => sum + value, 0) / previousNormalizedValues.length
-        )
-      : null;
 
     return {
       termId: String(term.id),
@@ -2458,8 +2461,8 @@ export async function routes(app: FastifyInstance) {
       displayScale,
       includeTermGrade,
       method: includeTermGrade
-        ? "Course averages from Current grades + Term grade (1 item weight), then averaged across courses."
-        : "Course averages from Current grades only, then averaged across courses.",
+        ? "Overall average = sum of Current grades + Term grade values / number of included grades."
+        : "Overall average = sum of Current grade values / number of Current grades.",
       overallAverage,
       overallAverageNormalized,
       previousTermAverage,

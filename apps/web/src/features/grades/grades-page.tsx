@@ -9,7 +9,7 @@ import { autoAddPlannerBlocks, deletePlannerBlock } from '@/api/planner'
 import { createOrganizationTask } from '@/api/organization'
 import { bulkImportGrades, createGrade, createGradeCategory, createTerm, deleteAllGradesForTerm, deleteGrade, deleteGradeCategory, deleteTerm, extractTextFromImage, getAcademicRisk, getCelebrationState, getGradeCategories, getGradeTargets, getGrades, getGradesSummary, getGradesWhatIf, getTerms, importShkoloPdf, recordCelebration, updateGrade, updateGradeCategory, upsertGradeTarget } from '@/api/grades'
 import type { GradeCategoryDto, GradeItemDto, GradeScale, UpdatePreferencesDto } from '@/api/dtos'
-import { PageContainer, PageHeader } from '@/components/layout/page-layout'
+import { PageContainer } from '@/components/layout/page-layout'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -1694,47 +1694,46 @@ export function GradesPage() {
   }
 
   return (
-    <PageContainer>
-      <PageHeader
-        title={
-          <span className="inline-flex items-center gap-2">
-            <GraduationCap className="h-4 w-4 text-primary" />
+    <PageContainer className="space-y-6 py-6">
+      <div className="flex flex-col gap-5 py-2 md:flex-row md:items-start md:justify-between">
+        <div className="min-w-0 space-y-2">
+          <h1 className="flex items-center gap-2 text-2xl font-semibold leading-tight tracking-tight md:text-3xl">
+            <GraduationCap className="h-5 w-5 text-primary" />
             Grades
-          </span>
-        }
-        subtitle="Track term grades by course across different grading scales with normalized performance insights."
-        actions={(
-          <>
+          </h1>
+          <p className="max-w-2xl text-sm text-muted-foreground">
+            Track term grades by course across different grading scales with normalized performance insights.
+          </p>
+        </div>
+        <div className="flex w-full flex-wrap items-center gap-2 md:w-auto md:justify-end">
           <Button onClick={() => setAddGradeOpen(true)} disabled={!selectedTermId}>
-              <Plus className="h-4 w-4" />
-              Add grade
-            </Button> 
-            <Button variant="outline" onClick={() => setAddTermOpen(true)}>
-              <CalendarPlus2 className="h-4 w-4" />
-              Add term
-            </Button>
-            <Button variant="outline" onClick={() => setImportOpen(true)} disabled={!selectedTermId}>
-              Import grades
-            </Button>
-            <Button variant="outline" onClick={() => setImportPhotoOpen(true)} disabled={!selectedTermId}>
-              Import from photo
-            </Button>
-            
-          </>
-        )}
-      />
+            <Plus className="h-4 w-4" />
+            Add grade
+          </Button>
+          <Button variant="outline" onClick={() => setAddTermOpen(true)}>
+            <CalendarPlus2 className="h-4 w-4" />
+            Add term
+          </Button>
+          <Button variant="outline" onClick={() => setImportOpen(true)} disabled={!selectedTermId}>
+            Import grades
+          </Button>
+          <Button variant="outline" onClick={() => setImportPhotoOpen(true)} disabled={!selectedTermId}>
+            Import from photo
+          </Button>
+        </div>
+      </div>
 
-      <section className="grid gap-6 xl:grid-cols-[minmax(0,1.8fr)_minmax(320px,1fr)]">
+      <section className="grid items-start gap-6 xl:grid-cols-[minmax(0,1.8fr)_minmax(320px,0.9fr)]">
         <Card className="min-w-0 shadow-soft">
           <CardHeader>
-            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
               <div>
                 <CardTitle className="text-base">Term Gradebook</CardTitle>
                 <CardDescription>One row per subject with inline grade chips and quick actions.</CardDescription>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2 sm:justify-end">
                 <select
-                  className="h-10 rounded-md border border-input bg-background px-3 text-sm"
+                  className="h-10 min-w-[180px] rounded-md border border-input bg-background px-3 text-sm"
                   value={selectedTermId}
                   onChange={(event) => {
                     setSelectedTermId(event.target.value)
@@ -1800,15 +1799,15 @@ export function GradesPage() {
           </CardContent>
         </Card>
 
-        <div className="space-y-6">
-          <Card className="shadow-soft">
+        <div className="min-w-0">
+          <Card className="h-full shadow-soft">
             <CardHeader>
               <CardTitle className="flex items-center gap-2 text-base">
                 <BarChart3 className="h-4 w-4 text-primary" />
                 Grades Summary
               </CardTitle>
             </CardHeader>
-            <CardContent className="space-y-3 text-sm">
+            <CardContent className="space-y-5 text-sm">
               <div className="grid gap-2 sm:grid-cols-2">
                 <label className="space-y-1">
                   <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Display scale</span>
@@ -1831,68 +1830,68 @@ export function GradesPage() {
                   Include term grade as 1 item
                 </label>
               </div>
-              <p>
-                Overall average ({summaryDisplayScale === 'bulgarian' ? 'Bulgarian 2-6' : 'selected scale'}):{' '}
-                {summary?.overallAverage != null ? (
-                  <GradeChip scale={summaryDisplayScale} value={summary.overallAverage} />
-                ) : (
-                  <span className="font-semibold">-</span>
-                )}
-              </p>
-              <p className="text-xs text-muted-foreground">
-                Normalized score (0-100):{' '}
-                <span className="font-semibold text-foreground">{formatScore(summary?.overallAverageNormalized)}</span>
-              </p>
-              <p>
-                Previous term:{' '}
-                <span className="font-semibold">{formatAverageValue(summaryDisplayScale, summary?.previousTermAverage)}</span>
-                {summary?.deltaFromPrevious != null ? (
-                  <span className={cn('ml-2 text-xs', summary.deltaFromPrevious >= 0 ? 'text-emerald-600' : 'text-destructive')}>
-                    {summary.deltaFromPrevious >= 0 ? '+' : ''}
-                    {summaryDisplayScale === 'percentage' ? summary.deltaFromPrevious.toFixed(1) : summary.deltaFromPrevious.toFixed(2)}
-                  </span>
-                ) : null}
-              </p>
-              <p className="text-xs text-muted-foreground">{summary?.method ?? 'Averaging method unavailable.'}</p>
-              <div>
-                <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Best courses</p>
-                <div className="mt-1 space-y-1">
-                  {(summary?.bestCourses ?? []).map((course) => (
-                    <p key={course.courseId} className="text-sm">
-                      {course.courseName}{' '}
-                      <span className="text-muted-foreground">
-                        (
-                        <GradeChip className="mx-1 inline-flex align-middle" scale={summaryDisplayScale} value={course.averageValue} />
-                        | {formatScore(course.averageNormalizedScore)} score)
-                      </span>
+              <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-1">
+                <div className="rounded-xl border border-border/70 bg-background/70 p-4">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Overall average</p>
+                  <div className="mt-2 flex items-center gap-2">
+                    <p className="text-3xl font-semibold tracking-tight">
+                      {summary?.overallAverage != null ? formatAverageValue(summaryDisplayScale, summary.overallAverage) : '-'}
                     </p>
+                    {summary?.overallAverage != null ? <GradeChip scale={summaryDisplayScale} value={summary.overallAverage} /> : null}
+                  </div>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    {summaryDisplayScale === 'bulgarian' ? 'Bulgarian 2-6 scale' : summaryDisplayScale === 'german' ? 'German 1-6 scale' : 'Normalized 0-100 scale'}
+                  </p>
+                </div>
+                <div className="rounded-xl border border-border/70 bg-background/70 p-4">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Previous term</p>
+                  <p className="mt-2 text-2xl font-semibold tracking-tight">{formatAverageValue(summaryDisplayScale, summary?.previousTermAverage)}</p>
+                  {summary?.deltaFromPrevious != null ? (
+                    <p className={cn('mt-1 text-xs font-medium', summary.deltaFromPrevious >= 0 ? 'text-emerald-600' : 'text-destructive')}>
+                      {summary.deltaFromPrevious >= 0 ? '+' : ''}
+                      {summaryDisplayScale === 'percentage' ? summary.deltaFromPrevious.toFixed(1) : summary.deltaFromPrevious.toFixed(2)} from previous term
+                    </p>
+                  ) : <p className="mt-1 text-xs text-muted-foreground">No comparison available</p>}
+                </div>
+              </div>
+              <div className="rounded-xl border border-border/70 p-4">
+                <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Best courses</p>
+                <div className="mt-3 space-y-2">
+                  {(summary?.bestCourses ?? []).map((course) => (
+                    <div key={course.courseId} className="flex items-center justify-between gap-3 text-sm">
+                      <span className="min-w-0 truncate">{course.courseName}</span>
+                      <GradeChip scale={summaryDisplayScale} value={course.averageValue} />
+                    </div>
                   ))}
                 </div>
               </div>
-              <div>
+              <div className="rounded-xl border border-border/70 p-4">
                 <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Worst courses</p>
-                <div className="mt-1 space-y-1">
+                <div className="mt-3 space-y-2">
                   {(summary?.worstCourses ?? []).map((course) => (
-                    <p key={course.courseId} className="text-sm">
-                      {course.courseName}{' '}
-                      <span className="text-muted-foreground">
-                        (
-                        <GradeChip className="mx-1 inline-flex align-middle" scale={summaryDisplayScale} value={course.averageValue} />
-                        | {formatScore(course.averageNormalizedScore)} score)
-                      </span>
-                    </p>
+                    <div key={course.courseId} className="flex items-center justify-between gap-3 text-sm">
+                      <span className="min-w-0 truncate">{course.courseName}</span>
+                      <GradeChip scale={summaryDisplayScale} value={course.averageValue} />
+                    </div>
                   ))}
                 </div>
               </div>
             </CardContent>
           </Card>
 
+        </div>
+      </section>
+
+      <section className="hidden">
           <Card className="shadow-soft">
             <CardHeader>
-              <CardTitle className="text-base">Course Gradebook</CardTitle>
+              <CardTitle className="flex items-center gap-2 text-base">
+                <Calculator className="h-4 w-4 text-primary" />
+                Course Gradebook
+              </CardTitle>
               <CardDescription>Select a course from the table for category-weighted averages and what-if preview.</CardDescription>
             </CardHeader>
-            <CardContent className="space-y-3">
+            <CardContent className="space-y-5">
               {selectedCourseForRename ? (
                 <div className="rounded-md border border-border/70 bg-background/70 p-2.5">
                   <div className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Selected course</div>
@@ -1972,20 +1971,25 @@ export function GradesPage() {
                   ))}
                 </select>
               </label>
-              <p className="text-sm">
-                Course average:{' '}
-                {selectedCourseOverallByCategory == null ? (
-                  <span className="font-semibold">-</span>
-                ) : (
-                  <GradeChip scale="percentage" value={selectedCourseOverallByCategory} />
-                )}
-              </p>
-              <p className="text-sm">
-                Trend (last 5):{' '}
-                <span className={cn('font-semibold', (selectedCourseTrend ?? 0) >= 0 ? 'text-emerald-600' : 'text-destructive')}>
-                  {selectedCourseTrend == null ? '-' : `${selectedCourseTrend >= 0 ? '+' : ''}${selectedCourseTrend.toFixed(1)}`}
-                </span>
-              </p>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="rounded-xl border border-border/70 bg-background/70 p-4">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Course average</p>
+                  <div className="mt-2">
+                    {selectedCourseOverallByCategory == null ? (
+                      <span className="text-2xl font-semibold">-</span>
+                    ) : (
+                      <GradeChip scale="percentage" value={selectedCourseOverallByCategory} />
+                    )}
+                  </div>
+                </div>
+                <div className="rounded-xl border border-border/70 bg-background/70 p-4">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Recent trend</p>
+                  <p className={cn('mt-2 text-2xl font-semibold', (selectedCourseTrend ?? 0) >= 0 ? 'text-emerald-600' : 'text-destructive')}>
+                    {selectedCourseTrend == null ? '-' : `${selectedCourseTrend >= 0 ? '+' : ''}${selectedCourseTrend.toFixed(1)}`}
+                  </p>
+                  <p className="mt-1 text-xs text-muted-foreground">Based on the last 5 grades</p>
+                </div>
+              </div>
               <div className="space-y-2">
                 {selectedCourseId && categoryGradebookRows.length > 0 ? (
                   <div className="rounded-md border border-border/70 bg-background/70 p-2">
@@ -2089,8 +2093,14 @@ export function GradesPage() {
                     </p>
                   </div>
                 ))}
-                {selectedCourseGrades.length === 0 ? (
-                  <p className="text-sm text-muted-foreground">No course selected.</p>
+                {!selectedCourseId ? (
+                  <div className="rounded-xl border border-dashed border-border p-6 text-center">
+                    <Calculator className="mx-auto h-5 w-5 text-muted-foreground" />
+                    <p className="mt-2 text-sm font-medium">No course selected</p>
+                    <p className="mt-1 text-xs text-muted-foreground">Choose a course above to see its grade details.</p>
+                  </div>
+                ) : selectedCourseGrades.length === 0 ? (
+                  <p className="rounded-xl border border-dashed border-border p-4 text-sm text-muted-foreground">No grades recorded for this course yet.</p>
                 ) : null}
               </div>
               {selectedCourseId ? (
@@ -2142,7 +2152,8 @@ export function GradesPage() {
             </CardContent>
           </Card>
 
-          {needsAttentionItems.length > 0 ? (
+      </section>
+      {needsAttentionItems.length > 0 ? (
             <Card className="shadow-soft">
               <CardHeader>
                 <CardTitle className="text-base">Needs Attention</CardTitle>
@@ -2150,39 +2161,21 @@ export function GradesPage() {
               </CardHeader>
               <CardContent className="space-y-2">
                 {needsAttentionItems.slice(0, 5).map((item) => (
-                  <div key={item.courseId} className="rounded-md border border-border/70 bg-background/70 p-2.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <p className="text-sm font-medium">{item.courseName}</p>
-                      <div className="flex items-center gap-1.5">
-                        <Badge
-                          variant={item.riskLevel === 'high' ? 'default' : 'secondary'}
-                          className={item.riskLevel === 'high' ? 'bg-destructive/15 text-destructive' : undefined}
-                        >
-                          Needs attention
-                        </Badge>
-                        <Badge variant="outline">Risk {item.riskScore}</Badge>
-                      </div>
+                  <div className="grid gap-4 rounded-xl border border-border/70 bg-background/70 p-4 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-start" key={item.courseId}>
+                <section className="min-w-0">
+                    <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                      <p className="text-base font-semibold">{item.courseName}</p>
+                      <p className="text-xs text-muted-foreground">
+                        Avg {formatAverageValue(summaryDisplayScale, item.currentAverage)} · {formatScore(item.currentAverageNormalized)} normalized
+                      </p>
                     </div>
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      Avg {formatAverageValue(summaryDisplayScale, item.currentAverage)} ({formatScore(item.currentAverageNormalized)} normalized)
-                    </p>
                     {item.reasons[0] ? (
-                      <p className="mt-1 text-xs font-medium text-foreground">{item.reasons[0]}</p>
+                      <p className="mt-2 text-sm text-muted-foreground">{item.reasons[0]}</p>
                     ) : null}
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      {item.recommendedMinutes > 0
-                        ? `Recommend ${item.recommendedMinutes} min over next 7 days.`
-                        : 'No extra study needed right now.'}
-                    </p>
-                    <div className="mt-1 space-y-0.5">
-                      {item.reasons.slice(0, 2).map((reason) => (
-                        <p key={reason} className="text-xs text-muted-foreground">• {reason}</p>
-                      ))}
-                    </div>
-                    {item.recommendedMinutes > 0 ? (
+                    <div className="mt-3 flex flex-wrap gap-2">
+                  {item.recommendedMinutes > 0 ? (
                       <Button
                         size="sm"
-                        className="mt-2"
                         onClick={() =>
                           addRecommendationToPlannerMutation.mutate({
                             courseId: item.courseId,
@@ -2191,10 +2184,9 @@ export function GradesPage() {
                         }
                         disabled={addRecommendationToPlannerMutation.isPending}
                       >
-                        Add {item.recommendedMinutes} min to plan
+                        Add {item.recommendedMinutes} min
                       </Button>
                     ) : null}
-                    <div className="mt-2 flex flex-wrap gap-1.5">
                       <Button
                         size="sm"
                         variant="outline"
@@ -2206,7 +2198,7 @@ export function GradesPage() {
                         }
                         disabled={scheduleRevisionMutation.isPending}
                       >
-                        Schedule revision
+                        Schedule
                       </Button>
                       <Button
                         size="sm"
@@ -2220,16 +2212,24 @@ export function GradesPage() {
                         }
                         disabled={createChecklistMutation.isPending}
                       >
-                        Create checklist
+                        Checklist
                       </Button>
                     </div>
+                </section>
+                <section className="flex flex-wrap items-center gap-1.5 lg:justify-end">
+                  <Badge
+                    variant={item.riskLevel === 'high' ? 'default' : 'secondary'}
+                    className={item.riskLevel === 'high' ? 'bg-destructive/15 text-destructive' : undefined}
+                  >
+                    Needs attention
+                  </Badge>
+                  <Badge variant="outline">Risk {item.riskScore}</Badge>
+                </section>
                   </div>
                 ))}
               </CardContent>
             </Card>
           ) : null}
-        </div>
-      </section>
 
       <Dialog open={addTermOpen} onOpenChange={setAddTermOpen}>
         <DialogContent>

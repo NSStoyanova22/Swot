@@ -20,15 +20,15 @@ export function PageHeader({ title, subtitle, actions, className, titleClassName
   return (
     <div
       className={cn(
-        'flex flex-col gap-4 rounded-xl border border-border/70 bg-card/80 p-4 shadow-soft md:flex-row md:items-start md:justify-between',
+        'flex flex-col gap-5 py-2 md:flex-row md:items-start md:justify-between',
         className,
       )}
     >
-      <div className="min-w-0 space-y-1">
-        <h1 className={cn('text-xl font-semibold leading-tight tracking-tight', titleClassName)}>{title}</h1>
+      <div className="min-w-0 space-y-2">
+        <h1 className={cn('text-2xl font-semibold leading-tight tracking-tight md:text-3xl', titleClassName)}>{title}</h1>
         {subtitle ? <div className="text-sm text-muted-foreground">{subtitle}</div> : null}
       </div>
-      {actions ? <div className="flex w-full flex-wrap items-center gap-2 md:w-auto md:justify-end">{actions}</div> : null}
+      {actions ? <div className="flex w-full flex-wrap items-center gap-2 pt-1 md:w-auto md:justify-end">{actions}</div> : null}
     </div>
   )
 }

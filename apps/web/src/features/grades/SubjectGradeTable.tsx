@@ -171,23 +171,6 @@ export function SubjectGradeTable({
     })
   }, [filter, riskByCourseId, rows, search, sortBy])
 
-  const summary = useMemo(() => {
-    const withAverage = rows.filter((row) => row.avgRaw != null && row.avgScore != null)
-    const overallRaw = withAverage.length
-      ? withAverage.reduce((sum, row) => sum + (row.avgRaw ?? 0), 0) / withAverage.length
-      : null
-    const overallScore = withAverage.length
-      ? withAverage.reduce((sum, row) => sum + (row.avgScore ?? 0), 0) / withAverage.length
-      : null
-    const byAverageAsc = withAverage.slice().sort((a, b) => (a.avgRaw ?? 0) - (b.avgRaw ?? 0))
-    return {
-      overallRaw,
-      overallScore,
-      worst3: byAverageAsc.slice(0, 3),
-      best3: byAverageAsc.slice(-3).reverse(),
-    }
-  }, [rows])
-
   const openEdit = (grade: GradeItemDto) => {
     setEditGrade(grade)
     setEditForm({
@@ -206,7 +189,7 @@ export function SubjectGradeTable({
     const hiddenCount = shouldOverflow ? Math.max(0, row.currentGrades.length - 10) : 0
     return (
       <div className="space-y-1">
-        <div className="flex max-h-[4.4rem] min-h-[2rem] flex-wrap items-center gap-1.5 overflow-hidden">
+        <div className={cn('flex min-h-[2rem] flex-wrap items-center gap-1.5', expanded && 'max-h-40 overflow-y-auto pr-1')}>
           <Button
             size="icon"
             variant="outline"
@@ -248,7 +231,7 @@ export function SubjectGradeTable({
 
   const renderDesktop = () => (
     <div className="hidden max-h-[68vh] overflow-auto rounded-lg border border-border/70 lg:block">
-      <Table>
+      <Table className="min-w-[760px]">
         <TableHeader className="sticky top-0 z-20 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/85">
           <TableRow className="border-b border-border/70">
             <TableHead>Subject</TableHead>
@@ -467,40 +450,6 @@ export function SubjectGradeTable({
 
   return (
     <div className="space-y-3">
-      <div className="grid gap-2 rounded-lg border border-border/70 bg-background/70 p-3 md:grid-cols-3">
-        <div>
-          <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Overall average</p>
-          <p className="mt-1 text-lg font-semibold">
-            {summary.overallRaw == null ? '-' : summary.overallRaw.toFixed(displayScale === 'percentage' ? 1 : 2)}
-            <span className="ml-1 text-xs text-muted-foreground">
-              ({summary.overallScore == null ? '-' : summary.overallScore.toFixed(1)} score)
-            </span>
-          </p>
-        </div>
-        <div>
-          <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Worst 3 subjects</p>
-          <div className="mt-1 flex flex-wrap gap-1">
-            {summary.worst3.length ? summary.worst3.map((row) => (
-              <span key={`worst-${row.courseId}`} className="inline-flex items-center gap-1 rounded-full border border-border/60 bg-muted/40 px-2 py-0.5 text-xs">
-                <span className="max-w-[90px] truncate">{row.courseName}</span>
-                {row.avgRaw != null ? <GradeChip scale={displayScale} value={row.avgRaw} className="px-1.5 py-0 text-[10px]" /> : null}
-              </span>
-            )) : <span className="text-xs text-muted-foreground">-</span>}
-          </div>
-        </div>
-        <div>
-          <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Best 3 subjects</p>
-          <div className="mt-1 flex flex-wrap gap-1">
-            {summary.best3.length ? summary.best3.map((row) => (
-              <span key={`best-${row.courseId}`} className="inline-flex items-center gap-1 rounded-full border border-border/60 bg-muted/40 px-2 py-0.5 text-xs">
-                <span className="max-w-[90px] truncate">{row.courseName}</span>
-                {row.avgRaw != null ? <GradeChip scale={displayScale} value={row.avgRaw} className="px-1.5 py-0 text-[10px]" /> : null}
-              </span>
-            )) : <span className="text-xs text-muted-foreground">-</span>}
-          </div>
-        </div>
-      </div>
-
       <div className="flex flex-wrap items-center gap-2">
         <label className="relative min-w-[220px] flex-1">
           <Search className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
