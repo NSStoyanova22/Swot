@@ -7,14 +7,9 @@ import {
   CalendarDays,
   Flame,
   Goal,
-  GripVertical,
-  LayoutGrid,
   Medal,
-  Plus,
-  Save,
   Sparkles,
   Timer,
-  X,
 } from 'lucide-react'
 import {
   Area,
@@ -42,7 +37,7 @@ import { getProductivityOverview } from '@/api/productivity'
 import { getSessions } from '@/api/sessions'
 import { getStreakOverview } from '@/api/streak'
 import type { SessionDto } from '@/api/dtos'
-import { PageContainer, SectionGrid } from '@/components/layout/page-layout'
+import { PageContainer } from '@/components/layout/page-layout'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -57,13 +52,10 @@ const fallbackCourseColors = [
   'hsl(var(--chart-1))',
   'hsl(var(--chart-2))',
   'hsl(var(--chart-3))',
-  'hsl(var(--chart-4))',
-  'hsl(var(--chart-5))',
-  'hsl(var(--primary))',
+  'hsl(var(--primary) / 0.78)',
+  'hsl(var(--primary) / 0.58)',
+  'hsl(var(--primary) / 0.38)',
 ]
-const dashboardOrderStorageKey = 'swot-dashboard-widget-order-v2'
-const dashboardEnabledStorageKey = 'swot-dashboard-widget-enabled-v2'
-
 type WidgetId =
   | 'today'
   | 'week'
@@ -79,7 +71,7 @@ type WidgetId =
   | 'timeAnalysis'
   | 'atRisk'
 
-const defaultWidgetOrder: WidgetId[] = [
+const dashboardWidgets: WidgetId[] = [
   'today',
   'week',
   'month',
@@ -95,53 +87,9 @@ const defaultWidgetOrder: WidgetId[] = [
   'heatmap',
 ]
 
-const defaultWidgetEnabled: Record<WidgetId, boolean> = {
-  today: true,
-  week: true,
-  month: true,
-  streak: true,
-  productivity: true,
-  prediction: true,
-  medals: true,
-  focusInsights: true,
-  heatmap: true,
-  trend: true,
-  courseChart: true,
-  timeAnalysis: true,
-  atRisk: true,
-}
-
-const widgetLabel: Record<WidgetId, string> = {
-  today: 'Today Minutes',
-  week: 'Week Minutes',
-  month: 'Month Minutes',
-  streak: 'Streak',
-  productivity: 'Productivity',
-  prediction: 'Tomorrow Prediction',
-  medals: 'Medals',
-  focusInsights: 'Focus Insights',
-  heatmap: 'Study Heatmap',
-  trend: 'Weekly Productivity Trend',
-  courseChart: 'Minutes by Course',
-  timeAnalysis: 'Time Analysis',
-  atRisk: 'At Risk',
-}
-
-const widgetLayoutClass: Record<WidgetId, string> = {
-  today: 'col-span-1',
-  week: 'col-span-1',
-  month: 'col-span-1',
-  streak: 'col-span-1',
-  productivity: 'col-span-1',
-  prediction: 'col-span-1',
-  medals: 'col-span-1',
-  focusInsights: 'md:col-span-2 xl:col-span-2',
-  trend: 'md:col-span-1 xl:col-span-2',
-  courseChart: 'md:col-span-1 xl:col-span-2',
-  timeAnalysis: 'md:col-span-1 xl:col-span-2',
-  atRisk: 'md:col-span-1 xl:col-span-2',
-  heatmap: 'md:col-span-2 xl:col-span-4',
-}
+const evidenceWidgetSet = new Set<WidgetId>(['trend', 'courseChart', 'timeAnalysis', 'atRisk', 'heatmap'])
+const summaryWidgets = dashboardWidgets.filter((widget) => !evidenceWidgetSet.has(widget))
+const evidenceWidgets = dashboardWidgets.filter((widget) => evidenceWidgetSet.has(widget))
 
 function startOfDay(date: Date) {
   const value = new Date(date)
@@ -228,17 +176,15 @@ function Tile({
   description,
   icon: Icon,
   extra,
-  interactive = false,
 }: {
   title: string
   value: string
   description: string
   icon: ComponentType<{ className?: string }>
   extra?: ReactNode
-  interactive?: boolean
 }) {
   return (
-    <div className={cn('flex h-full min-h-[138px] flex-col py-3', interactive && 'dashboard-widget')}>
+    <div className="flex h-full min-h-[112px] flex-col py-2">
       <div className="flex items-center justify-between text-sm font-medium text-muted-foreground">
           {title}
         <Icon className="h-4 w-4 text-primary" />
@@ -278,41 +224,7 @@ export function DashboardPage({
   const [schoolLabel, setSchoolLabel] = useState(schoolLabels[1])
   const [heatmapCourseId, setHeatmapCourseId] = useState('all')
   const [heatmapYear, setHeatmapYear] = useState(new Date().getFullYear())
-  const [customizeMode, setCustomizeMode] = useState(false)
-  const [draggingWidget, setDraggingWidget] = useState<WidgetId | null>(null)
-  const [widgetOrder, setWidgetOrder] = useState<WidgetId[]>(defaultWidgetOrder)
-  const [widgetEnabled, setWidgetEnabled] = useState<Record<WidgetId, boolean>>(defaultWidgetEnabled)
-  const [layoutDirty, setLayoutDirty] = useState(false)
   const [highlightedAnchorId, setHighlightedAnchorId] = useState<string | null>(null)
-
-  useEffect(() => {
-    try {
-      const storedOrderRaw = window.localStorage.getItem(dashboardOrderStorageKey)
-      const storedEnabledRaw = window.localStorage.getItem(dashboardEnabledStorageKey)
-
-      if (storedOrderRaw) {
-        const parsed = JSON.parse(storedOrderRaw) as unknown
-        if (Array.isArray(parsed)) {
-          const valid = parsed.filter((item): item is WidgetId =>
-            defaultWidgetOrder.includes(item as WidgetId),
-          )
-          const missing = defaultWidgetOrder.filter((item) => !valid.includes(item))
-          setWidgetOrder([...valid, ...missing])
-        }
-      }
-
-      if (storedEnabledRaw) {
-        const parsed = JSON.parse(storedEnabledRaw) as Partial<Record<WidgetId, boolean>>
-        setWidgetEnabled({
-          ...defaultWidgetEnabled,
-          ...parsed,
-        })
-      }
-    } catch {
-      setWidgetOrder(defaultWidgetOrder)
-      setWidgetEnabled(defaultWidgetEnabled)
-    }
-  }, [])
 
   const sessionsQuery = useQuery({
     queryKey: sessionsQueryKey,
@@ -535,27 +447,6 @@ export function DashboardPage({
     return { weeks, monthLabels }
   }, [heatmapCourseId, heatmapYear, sessions])
 
-  const visibleWidgets = useMemo(
-    () => widgetOrder.filter((widget) => widgetEnabled[widget]),
-    [widgetEnabled, widgetOrder],
-  )
-  const evidenceWidgetSet = useMemo(
-    () => new Set<WidgetId>(['trend', 'courseChart', 'timeAnalysis', 'atRisk', 'heatmap']),
-    [],
-  )
-  const summaryVisibleWidgets = useMemo(
-    () => visibleWidgets.filter((widget) => !evidenceWidgetSet.has(widget)),
-    [evidenceWidgetSet, visibleWidgets],
-  )
-  const evidenceVisibleWidgets = useMemo(
-    () => visibleWidgets.filter((widget) => evidenceWidgetSet.has(widget)),
-    [evidenceWidgetSet, visibleWidgets],
-  )
-  const hiddenWidgets = useMemo(
-    () => defaultWidgetOrder.filter((widget) => !widgetEnabled[widget]),
-    [widgetEnabled],
-  )
-
   const tileDeepLinks: Partial<Record<WidgetId, DashboardDeepLinkTarget>> = {
     today: { nav: 'Dashboard', anchorId: 'dashboard-time-analysis' },
     week: { nav: 'Dashboard', anchorId: 'dashboard-time-analysis' },
@@ -591,46 +482,7 @@ export function DashboardPage({
     }
   }, [onPendingAnchorHandled, pendingAnchorId])
 
-  const saveLayout = () => {
-    window.localStorage.setItem(dashboardOrderStorageKey, JSON.stringify(widgetOrder))
-    window.localStorage.setItem(dashboardEnabledStorageKey, JSON.stringify(widgetEnabled))
-    setLayoutDirty(false)
-    setCustomizeMode(false)
-  }
-
-  const resetLayout = () => {
-    setWidgetOrder(defaultWidgetOrder)
-    setWidgetEnabled(defaultWidgetEnabled)
-    setLayoutDirty(true)
-  }
-
-  const moveWidget = (source: WidgetId, target: WidgetId) => {
-    if (source === target) return
-    setWidgetOrder((current) => {
-      const sourceIndex = current.indexOf(source)
-      const targetIndex = current.indexOf(target)
-      if (sourceIndex === -1 || targetIndex === -1) return current
-      const next = [...current]
-      next.splice(sourceIndex, 1)
-      next.splice(targetIndex, 0, source)
-      return next
-    })
-    setLayoutDirty(true)
-  }
-
-  const addWidget = (widget: WidgetId) => {
-    setWidgetEnabled((current) => ({ ...current, [widget]: true }))
-    setLayoutDirty(true)
-  }
-
-  const removeWidget = (widget: WidgetId) => {
-    const enabledCount = visibleWidgets.length
-    if (enabledCount <= 1) return
-    setWidgetEnabled((current) => ({ ...current, [widget]: false }))
-    setLayoutDirty(true)
-  }
-
-  const panelSurfaceClass = customizeMode ? 'shadow-soft' : 'border-0 bg-transparent shadow-none'
+  const panelSurfaceClass = 'border-0 bg-transparent shadow-none'
   const widgetContent: Record<WidgetId, ReactNode> = {
     today: (
       <Tile
@@ -638,7 +490,6 @@ export function DashboardPage({
         value={formatMinutes(metrics.todayMinutes)}
         description={`Target: ${formatMinutes(todayTarget)}`}
         icon={Timer}
-        interactive={Boolean(tileDeepLinks.today)}
         extra={
           <div className="space-y-1">
             <div className="h-2 rounded-full bg-secondary">
@@ -658,7 +509,6 @@ export function DashboardPage({
         value={formatMinutes(metrics.weekMinutes)}
         description="Monday to today"
         icon={CalendarDays}
-        interactive={Boolean(tileDeepLinks.week)}
       />
     ),
     month: (
@@ -667,7 +517,6 @@ export function DashboardPage({
         value={formatMinutes(metrics.monthMinutes)}
         description="Current month total"
         icon={Goal}
-        interactive={Boolean(tileDeepLinks.month)}
       />
     ),
     streak: (
@@ -684,7 +533,6 @@ export function DashboardPage({
         value={`${productivityQuery.data?.todayScore ?? 0}/100`}
         description={`Weekly avg: ${Math.round(productivityQuery.data?.weeklyAverage ?? 0)}`}
         icon={Goal}
-        interactive={Boolean(tileDeepLinks.productivity)}
         extra={
           <div className="space-y-1">
             <div className="h-2 rounded-full bg-secondary">
@@ -706,7 +554,6 @@ export function DashboardPage({
         value={formatMinutes(predictionQuery.data?.predictedMinutes ?? 0)}
         description={`Study probability: ${Math.round((predictionQuery.data?.studyProbability ?? 0) * 100)}%`}
         icon={Sparkles}
-        interactive={Boolean(tileDeepLinks.prediction)}
         extra={
           <div className="space-y-1">
             <div className="h-2 rounded-full bg-secondary">
@@ -748,8 +595,8 @@ export function DashboardPage({
     ),
     focusInsights: (
       <Card
-        hoverEffect={Boolean(customizeMode && tileDeepLinks.focusInsights)}
-        className={cn('h-full min-w-0', panelSurfaceClass, tileDeepLinks.focusInsights && 'dashboard-widget')}
+        hoverEffect={false}
+        className={cn('h-fit min-w-0', panelSurfaceClass)}
       >
         <CardHeader>
           <CardTitle>Focus Insights</CardTitle>
@@ -757,7 +604,7 @@ export function DashboardPage({
             Distractions in the last {distractionQuery.data?.days ?? 30} days.
           </CardDescription>
         </CardHeader>
-        <CardContent className="space-y-3">
+        <CardContent className="space-y-2">
           <div className="flex flex-wrap gap-2 text-sm">
             <Badge variant="outline">
               Most common: {distractionQuery.data?.mostCommon?.label ?? 'No data'}
@@ -783,17 +630,16 @@ export function DashboardPage({
     ),
     heatmap: (
       <Card
-        hoverEffect={Boolean(customizeMode && tileDeepLinks.heatmap)}
+        hoverEffect={false}
         id="dashboard-study-heatmap"
         className={cn(
-          'h-full',
+          'h-fit',
           panelSurfaceClass,
-          tileDeepLinks.heatmap && 'dashboard-widget',
           highlightedAnchorId === 'dashboard-study-heatmap' &&
             'evidence-highlight-pulse ring-2 ring-primary ring-offset-2 ring-offset-background',
         )}
       >
-        <CardHeader>
+        <CardHeader className="p-4 pb-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <CardTitle>Study Heatmap</CardTitle>
@@ -828,22 +674,30 @@ export function DashboardPage({
             </div>
           </div>
         </CardHeader>
-        <CardContent className="overflow-x-auto border-t border-border/50 p-4">
+        <CardContent className="border-t border-border/50 p-2">
           {heatmap.weeks.length === 0 ? (
             <p className="text-sm text-muted-foreground">No study data yet.</p>
           ) : (
-            <div className="space-y-3">
-              <div className="relative min-w-[860px]">
-                <div className="mb-2 grid grid-cols-12 gap-2 text-[11px] text-muted-foreground">
-                  {heatmap.monthLabels.map((label) => (
-                    <span key={`${label.month}-${label.column}`} style={{ gridColumn: `${Math.min(12, Math.floor((label.column / Math.max(1, heatmap.weeks.length)) * 12) + 1)}` }}>
-                      {label.month}
-                    </span>
-                  ))}
-                </div>
-                <div className="grid grid-flow-col auto-cols-max gap-1">
-                  {heatmap.weeks.map((week, weekIndex) => (
-                    <div key={weekIndex} className="grid grid-rows-7 gap-1">
+            <div className="overflow-x-auto pb-1">
+              <div
+                className="grid w-max grid-rows-[16px_auto] gap-x-1 gap-y-1 text-[11px] text-muted-foreground"
+                style={{ gridTemplateColumns: `repeat(${heatmap.weeks.length}, 14px)` }}
+              >
+                {heatmap.monthLabels.map((label) => (
+                  <span
+                    key={`${label.month}-${label.column}`}
+                    className="row-start-1 whitespace-nowrap"
+                    style={{ gridColumn: label.column + 1, gridRow: 1 }}
+                  >
+                    {label.month}
+                  </span>
+                ))}
+                {heatmap.weeks.map((week, weekIndex) => (
+                  <div
+                    key={weekIndex}
+                    className="row-start-2 grid grid-rows-7 gap-1"
+                    style={{ gridColumn: weekIndex + 1, gridRow: 2 }}
+                  >
                     {week.map((day, dayIndex) => (
                       <div
                         key={`${weekIndex}-${dayIndex}`}
@@ -855,11 +709,10 @@ export function DashboardPage({
                         style={{ animationDelay: `${(weekIndex * 7 + dayIndex) * 3}ms` }}
                       />
                     ))}
-                    </div>
-                  ))}
-                </div>
+                  </div>
+                ))}
               </div>
-              <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+              <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                 <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-sm bg-muted/60" /> 0 min</span>
                 <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-sm bg-primary/30" /> 1-29</span>
                 <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-sm bg-primary/50" /> 30-59</span>
@@ -875,17 +728,16 @@ export function DashboardPage({
     ),
     trend: (
       <Card
-        hoverEffect={Boolean(customizeMode && tileDeepLinks.trend)}
+        hoverEffect={false}
         id="dashboard-productivity-trend"
         className={cn(
-          'h-full',
+          'h-fit',
           panelSurfaceClass,
-          tileDeepLinks.trend && 'dashboard-widget',
           highlightedAnchorId === 'dashboard-productivity-trend' &&
             'evidence-highlight-pulse ring-2 ring-primary ring-offset-2 ring-offset-background',
         )}
       >
-        <CardHeader>
+        <CardHeader className="p-4 pb-3">
           <CardTitle>Weekly Productivity Trend</CardTitle>
           <CardDescription>
             Score drivers: target {productivityQuery.data?.explanation.targetCompletion ?? 0}, consistency{' '}
@@ -894,7 +746,7 @@ export function DashboardPage({
             {productivityQuery.data?.explanation.breaks ?? 0}.
           </CardDescription>
         </CardHeader>
-        <CardContent className="h-[220px] min-w-0 border-t border-border/50 pt-4">
+        <CardContent className="h-[196px] min-w-0 border-t border-border/50 px-3 pb-1 pt-2">
           {productivityQuery.data?.weeklyTrend.length ? (
             <ResponsiveContainer width="100%" height={180} minWidth={0} minHeight={180}>
               <AreaChart data={productivityQuery.data.weeklyTrend}>
@@ -946,25 +798,25 @@ export function DashboardPage({
     ),
     courseChart: (
       <Card
-        hoverEffect={Boolean(customizeMode && tileDeepLinks.courseChart)}
-        className={cn('h-full min-w-0', panelSurfaceClass, tileDeepLinks.courseChart && 'dashboard-widget')}
+        hoverEffect={false}
+        className={cn('h-fit min-w-0', panelSurfaceClass)}
       >
-        <CardHeader>
+        <CardHeader className="p-4 pb-3">
           <CardTitle>Minutes by Course</CardTitle>
           <CardDescription>Distribution of focused time across your subjects.</CardDescription>
         </CardHeader>
-        <CardContent className="h-[320px] min-w-0 border-t border-border/50 pt-4">
+        <CardContent className="h-[244px] min-w-0 border-t border-border/50 px-3 pb-1 pt-2">
           {!hasData ? (
             <p className="flex h-full items-center justify-center text-sm text-muted-foreground">No sessions yet to visualize.</p>
           ) : (
-            <ResponsiveContainer width="100%" height={240} minWidth={0} minHeight={240}>
+            <ResponsiveContainer width="100%" height={200} minWidth={0} minHeight={200}>
               <PieChart>
                 <Pie
                   data={metrics.courseChart}
                   dataKey="minutes"
                   nameKey="course"
-                  innerRadius={60}
-                  outerRadius={100}
+                  innerRadius={46}
+                  outerRadius={74}
                   paddingAngle={3}
                 >
                   {metrics.courseChart.map((entry) => (
@@ -981,25 +833,25 @@ export function DashboardPage({
     ),
     timeAnalysis: (
       <Card
-        hoverEffect={Boolean(customizeMode && tileDeepLinks.timeAnalysis)}
+        hoverEffect={false}
         id="dashboard-time-analysis"
         className={cn(
-          'h-full min-w-0',
+          'h-fit',
+          'min-w-0',
           panelSurfaceClass,
-          tileDeepLinks.timeAnalysis && 'dashboard-widget',
           highlightedAnchorId === 'dashboard-time-analysis' &&
             'evidence-highlight-pulse ring-2 ring-primary ring-offset-2 ring-offset-background',
         )}
       >
-        <CardHeader>
+        <CardHeader className="p-4 pb-3">
           <CardTitle>Time Analysis</CardTitle>
           <CardDescription>Minutes by day of week based on your logged sessions.</CardDescription>
         </CardHeader>
-        <CardContent className="h-[320px] min-w-0 border-t border-border/50 pt-4">
+        <CardContent className="h-[244px] min-w-0 border-t border-border/50 px-3 pb-1 pt-2">
           {!hasData ? (
             <p className="flex h-full items-center justify-center text-sm text-muted-foreground">No sessions yet to analyze.</p>
           ) : (
-            <ResponsiveContainer width="100%" height={240} minWidth={0} minHeight={240}>
+            <ResponsiveContainer width="100%" height={200} minWidth={0} minHeight={200}>
               <BarChart data={metrics.weekChart} barCategoryGap={18}>
                 <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--chart-grid))" />
                 <XAxis dataKey="day" tickLine={false} axisLine={false} tick={{ fill: 'hsl(var(--muted-foreground))', fontSize: 12 }} />
@@ -1013,7 +865,7 @@ export function DashboardPage({
       </Card>
     ),
     atRisk: (
-      <Card hoverEffect={Boolean(customizeMode && tileDeepLinks.atRisk)} className={cn('h-full', panelSurfaceClass, tileDeepLinks.atRisk && 'dashboard-widget')}>
+      <Card hoverEffect={false} className={cn('h-fit', panelSurfaceClass)}>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <AlertTriangle className="h-4 w-4 text-destructive" />
@@ -1081,7 +933,7 @@ export function DashboardPage({
   }
 
   return (
-    <PageContainer>
+    <PageContainer className="space-y-3 py-4">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div className="min-w-0">
           <h1 className="text-3xl font-semibold tracking-tight md:text-4xl">
@@ -1111,156 +963,32 @@ export function DashboardPage({
         </label>
       </div>
 
-      <section className="flex flex-wrap items-center justify-between gap-3 border-y border-border/50 py-2">
-        <div className="flex min-w-0 items-center gap-2 text-sm text-muted-foreground">
-          <LayoutGrid className="h-4 w-4 text-primary" />
-          <span className="font-medium text-foreground">Dashboard layout</span>
-          {customizeMode ? <span className="hidden sm:inline">· Drag widgets to rearrange</span> : null}
-        </div>
-        <div className="flex flex-wrap items-center gap-1">
-          {customizeMode ? (
-            <>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={resetLayout}
-                disabled={!layoutDirty && JSON.stringify(widgetOrder) === JSON.stringify(defaultWidgetOrder)}
-              >
-                Reset
-              </Button>
-              <Button size="sm" onClick={saveLayout} disabled={!layoutDirty}>
-                <Save className="h-4 w-4" />
-                Save
-              </Button>
-            </>
-          ) : null}
-          <Button variant={customizeMode ? 'secondary' : 'ghost'} size="sm" onClick={() => setCustomizeMode((current) => !current)}>
-            {customizeMode ? 'Done' : 'Customize'}
-          </Button>
-        </div>
-        {customizeMode && hiddenWidgets.length > 0 ? (
-          <div className="w-full border-t border-border/40 pt-3">
-            <p className="mb-2 text-xs text-muted-foreground">Add a hidden widget</p>
-            <div className="flex flex-wrap gap-2">
-              {hiddenWidgets.map((widget) => (
-                <Button key={widget} variant="outline" size="sm" onClick={() => addWidget(widget)}>
-                  <Plus className="h-3.5 w-3.5" />
-                  {widgetLabel[widget]}
-                </Button>
-              ))}
-            </div>
-          </div>
-        ) : null}
-      </section>
-
-      {customizeMode ? (
-      <SectionGrid className="items-start gap-6 xl:grid-cols-4 2xl:grid-cols-4">
-        {visibleWidgets.map((widget) => {
-          const isInteractive = Boolean(tileDeepLinks[widget])
-          return (
-          <motion.div
-            layout
-            key={widget}
-            className={cn(
-              'relative',
-              widgetLayoutClass[widget],
-              isInteractive &&
-                !customizeMode &&
-                'cursor-pointer transition-transform duration-200 hover:scale-[1.01] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 focus-visible:ring-offset-2 focus-visible:ring-offset-background',
-              customizeMode && 'rounded-xl ring-1 ring-dashed ring-primary/35',
-            )}
-            transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-            draggable={customizeMode}
-            onDragStart={() => setDraggingWidget(widget)}
-            onDragOver={(event) => {
-              if (customizeMode) event.preventDefault()
-            }}
-            onDrop={() => {
-              if (customizeMode && draggingWidget) {
-                moveWidget(draggingWidget, widget)
-                setDraggingWidget(null)
-              }
-            }}
-            onDragEnd={() => setDraggingWidget(null)}
-            role={!customizeMode && isInteractive ? 'link' : undefined}
-            tabIndex={!customizeMode && isInteractive ? 0 : -1}
-            onClick={(event) => {
-              if (customizeMode || !isInteractive) return
-              const target = event.target as HTMLElement
-              if (target.closest('button,select,input,textarea,a,[role="button"]')) return
-              activateDeepLink(widget)
-            }}
-            onKeyDown={(event) => {
-              if (customizeMode || !isInteractive) return
-              if (event.key === 'Enter' || event.key === ' ') {
-                event.preventDefault()
-                activateDeepLink(widget)
-              }
-            }}
-          >
-            {customizeMode ? (
-              <div className="absolute right-2 top-2 z-20 flex items-center gap-1">
-                <Badge variant="secondary" className="gap-1 text-[10px]">
-                  <GripVertical className="h-3 w-3" />
-                  Drag
-                </Badge>
-                <Button
-                  size="icon"
-                  variant="secondary"
-                  className="h-6 w-6"
-                  onClick={() => removeWidget(widget)}
-                  disabled={visibleWidgets.length <= 1}
-                  aria-label={`Remove ${widgetLabel[widget]}`}
-                >
-                  <X className="h-3.5 w-3.5" />
-                </Button>
-              </div>
-            ) : null}
-            <div>{widgetContent[widget]}</div>
-          </motion.div>
-          )
-        })}
-      </SectionGrid>
-      ) : (
-      <div className="space-y-6">
+      <div className="space-y-3">
         <section aria-label="Study overview" className="rounded-2xl border border-border/60 bg-card/60 px-4 py-2 md:px-6">
         <div className="grid grid-cols-1 items-start gap-x-6 sm:grid-cols-2 xl:grid-cols-4">
-          {summaryVisibleWidgets.map((widget) => {
+          {summaryWidgets.map((widget) => {
           const isInteractive = Boolean(tileDeepLinks[widget])
           return (
           <motion.div
             layout
             key={widget}
             className={cn(
-              'relative py-3 sm:py-4',
+              'relative rounded-xl px-2 py-2 transition-colors duration-200 hover:bg-primary/5 hover:ring-1 hover:ring-inset hover:ring-primary/20 sm:py-3',
               widget === 'focusInsights' ? 'md:col-span-2 xl:col-span-1' : 'col-span-1',
               isInteractive &&
-                !customizeMode &&
-                'cursor-pointer transition-transform duration-200 hover:scale-[1.01] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 focus-visible:ring-offset-2 focus-visible:ring-offset-background',
+                'cursor-pointer focus-visible:outline-none focus-visible:bg-primary/5 focus-visible:ring-2 focus-visible:ring-primary/35 focus-visible:ring-offset-2 focus-visible:ring-offset-background',
             )}
             transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-            draggable={customizeMode}
-            onDragStart={() => setDraggingWidget(widget)}
-            onDragOver={(event) => {
-              if (customizeMode) event.preventDefault()
-            }}
-            onDrop={() => {
-              if (customizeMode && draggingWidget) {
-                moveWidget(draggingWidget, widget)
-                setDraggingWidget(null)
-              }
-            }}
-            onDragEnd={() => setDraggingWidget(null)}
-            role={!customizeMode && isInteractive ? 'link' : undefined}
-            tabIndex={!customizeMode && isInteractive ? 0 : -1}
+            role={isInteractive ? 'link' : undefined}
+            tabIndex={isInteractive ? 0 : -1}
             onClick={(event) => {
-              if (customizeMode || !isInteractive) return
+              if (!isInteractive) return
               const target = event.target as HTMLElement
               if (target.closest('button,select,input,textarea,a,[role="button"]')) return
               activateDeepLink(widget)
             }}
             onKeyDown={(event) => {
-              if (customizeMode || !isInteractive) return
+              if (!isInteractive) return
               if (event.key === 'Enter' || event.key === ' ') {
                 event.preventDefault()
                 activateDeepLink(widget)
@@ -1274,45 +1002,31 @@ export function DashboardPage({
         </div>
         </section>
 
-        <section aria-label="Study charts and analysis" className="rounded-2xl border border-border/60 bg-card/40 p-4 md:p-6">
-        <div className="grid grid-cols-1 items-start gap-x-8 divide-y divide-border/50 xl:grid-cols-2 xl:divide-y-0">
-          {evidenceVisibleWidgets.map((widget) => {
+        <section aria-label="Study charts and analysis" className="rounded-2xl border border-border/60 bg-card/40 p-2 md:p-3">
+        <div className="grid grid-cols-1 items-start gap-x-5 divide-y divide-border/50 xl:grid-cols-2 xl:divide-y-0">
+          {evidenceWidgets.map((widget) => {
           const isInteractive = Boolean(tileDeepLinks[widget])
           return (
           <motion.div
             layout
             key={widget}
             className={cn(
-              'relative',
-              'py-5 first:pt-0 xl:py-6 xl:first:pt-0',
+              'relative rounded-xl px-2 py-2 transition-colors duration-200 hover:bg-primary/5 hover:ring-1 hover:ring-inset hover:ring-primary/20 first:pt-0 xl:py-3 xl:first:pt-0',
               widget === 'heatmap' ? 'xl:col-span-2' : 'col-span-1',
               isInteractive &&
-                !customizeMode &&
-                'cursor-pointer transition-transform duration-200 hover:scale-[1.01] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 focus-visible:ring-offset-2 focus-visible:ring-offset-background',
+                'cursor-pointer focus-visible:outline-none focus-visible:bg-primary/5 focus-visible:ring-2 focus-visible:ring-primary/35 focus-visible:ring-offset-2 focus-visible:ring-offset-background',
             )}
             transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-            draggable={customizeMode}
-            onDragStart={() => setDraggingWidget(widget)}
-            onDragOver={(event) => {
-              if (customizeMode) event.preventDefault()
-            }}
-            onDrop={() => {
-              if (customizeMode && draggingWidget) {
-                moveWidget(draggingWidget, widget)
-                setDraggingWidget(null)
-              }
-            }}
-            onDragEnd={() => setDraggingWidget(null)}
-            role={!customizeMode && isInteractive ? 'link' : undefined}
-            tabIndex={!customizeMode && isInteractive ? 0 : -1}
+            role={isInteractive ? 'link' : undefined}
+            tabIndex={isInteractive ? 0 : -1}
             onClick={(event) => {
-              if (customizeMode || !isInteractive) return
+              if (!isInteractive) return
               const target = event.target as HTMLElement
               if (target.closest('button,select,input,textarea,a,[role="button"]')) return
               activateDeepLink(widget)
             }}
             onKeyDown={(event) => {
-              if (customizeMode || !isInteractive) return
+              if (!isInteractive) return
               if (event.key === 'Enter' || event.key === ' ') {
                 event.preventDefault()
                 activateDeepLink(widget)
@@ -1326,7 +1040,6 @@ export function DashboardPage({
         </div>
         </section>
       </div>
-      )}
     </PageContainer>
   )
 }

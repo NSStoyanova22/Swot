@@ -1607,6 +1607,10 @@ export function GradesPage() {
         subtitle="Track term grades by course across different grading scales with normalized performance insights."
         actions={(
           <>
+          <Button onClick={() => setAddGradeOpen(true)} disabled={!selectedTermId}>
+              <Plus className="h-4 w-4" />
+              Add grade
+            </Button> 
             <Button variant="outline" onClick={() => setAddTermOpen(true)}>
               <CalendarPlus2 className="h-4 w-4" />
               Add term
@@ -1617,10 +1621,7 @@ export function GradesPage() {
             <Button variant="outline" onClick={() => setImportPhotoOpen(true)} disabled={!selectedTermId}>
               Import from photo
             </Button>
-            <Button onClick={() => setAddGradeOpen(true)} disabled={!selectedTermId}>
-              <Plus className="h-4 w-4" />
-              Add grade
-            </Button>
+            
           </>
         )}
       />

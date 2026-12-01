@@ -878,7 +878,7 @@ export function TimerPage({ startFocusSignal = 0 }: { startFocusSignal?: number 
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2 border-t border-border/50 pt-5">
+              <div className="flex flex-wrap items-center gap-2">
                 <motion.div whileTap={{ scale: 0.97 }}>
                   {!pomodoroTimer.running ? (
                     <Button onClick={startPomodoro} className="h-10 min-w-28 gap-2 px-4 py-2">
@@ -908,7 +908,7 @@ export function TimerPage({ startFocusSignal = 0 }: { startFocusSignal?: number 
 
             </div>
           </section>
-          <section className="space-y-3 border-t border-border/60 pt-5">
+          <section className="space-y-3  pt-5">
             <header className="flex items-center gap-2 text-base font-semibold">
               Adaptive recommendation
                <button
@@ -981,8 +981,8 @@ export function TimerPage({ startFocusSignal = 0 }: { startFocusSignal?: number 
                 </p>
               </div>
 
-              <div className="flex flex-wrap gap-2 border-t border-border/50 pt-4">
-                {!manualTimer.running ? (
+              <div className="flex flex-wrap gap-2 pt-4">
+                {!manualTimer.running ? (   
                   <Button onClick={startManual} className="gap-2">
                     <Play className="h-4 w-4" />
                     Start
