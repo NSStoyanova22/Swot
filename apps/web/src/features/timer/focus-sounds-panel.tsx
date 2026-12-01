@@ -3,7 +3,6 @@ import { Pause, Play, Volume2 } from 'lucide-react'
 
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { useFocusSoundPreferences } from '@/hooks/use-focus-sound-preferences'
 import type { FocusSoundId } from '@/lib/focus-sound'
@@ -270,16 +269,14 @@ export function FocusSoundsPanel() {
   }, [])
 
   return (
-    <Card className="w-full shadow-soft">
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          Focus Sounds
-        </CardTitle>
-        <CardDescription>
+    <section className="w-full space-y-4 border-t border-border/60 pt-5">
+      <header>
+        <h2 className="text-base font-semibold">Focus sounds</h2>
+        <p className="mt-1 text-sm text-muted-foreground">
           Stay in flow with gentle ambience. Sounds are lazy-loaded on first play.
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-4">
+        </p>
+      </header>
+      <div className="space-y-4">
         <div className="flex flex-wrap gap-2">
           {soundOptions.map((option) => (
             <Button
@@ -360,7 +357,7 @@ export function FocusSoundsPanel() {
             )}
           </div>
         ) : null}
-      </CardContent>
-    </Card>
+      </div>
+    </section>
   )
 }

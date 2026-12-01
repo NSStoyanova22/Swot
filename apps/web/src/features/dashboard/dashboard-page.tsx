@@ -32,7 +32,6 @@ import {
   YAxis,
 } from 'recharts'
 
-import { getActivities } from '@/api/activities'
 import { getAnalyticsPrediction } from '@/api/analytics'
 import { getDistractionAnalytics } from '@/api/distractions'
 import { getAcademicRisk } from '@/api/grades'
@@ -43,7 +42,7 @@ import { getProductivityOverview } from '@/api/productivity'
 import { getSessions } from '@/api/sessions'
 import { getStreakOverview } from '@/api/streak'
 import type { SessionDto } from '@/api/dtos'
-import { PageContainer, PageHeader, SectionGrid } from '@/components/layout/page-layout'
+import { PageContainer, SectionGrid } from '@/components/layout/page-layout'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -239,22 +238,17 @@ function Tile({
   interactive?: boolean
 }) {
   return (
-    <Card
-      hoverEffect={interactive}
-      className={cn('flex h-full min-h-[178px] flex-col shadow-soft', interactive && 'dashboard-widget')}
-    >
-      <CardHeader className="pb-3">
-        <CardDescription className="flex items-center justify-between">
+    <div className={cn('flex h-full min-h-[138px] flex-col py-3', interactive && 'dashboard-widget')}>
+      <div className="flex items-center justify-between text-sm font-medium text-muted-foreground">
           {title}
-          <Icon className="h-4 w-4 text-primary" />
-        </CardDescription>
-        <CardTitle className="text-2xl">{value}</CardTitle>
-      </CardHeader>
-      <CardContent className="flex-1 space-y-2">
+        <Icon className="h-4 w-4 text-primary" />
+      </div>
+      <p className="mt-3 text-3xl font-semibold tracking-tight text-foreground">{value}</p>
+      <div className="mt-2 flex-1 space-y-2">
         <p className="text-sm text-muted-foreground">{description}</p>
         {extra}
-      </CardContent>
-    </Card>
+      </div>
+    </div>
   )
 }
 
@@ -327,10 +321,6 @@ export function DashboardPage({
   const meQuery = useQuery({
     queryKey: meQueryKey,
     queryFn: ({ signal }) => getMe(signal),
-  })
-  const activitiesQuery = useQuery({
-    queryKey: ['activities'],
-    queryFn: ({ signal }) => getActivities(signal),
   })
   const streakQuery = useQuery({
     queryKey: ['streak'],
@@ -406,24 +396,13 @@ export function DashboardPage({
   const monthStart = new Date(todayStart.getFullYear(), todayStart.getMonth(), 1)
 
   const sessions = sessionsQuery.data ?? []
-  const activities = activitiesQuery.data ?? []
-  const courseColorByCourseId = useMemo(() => {
-    const map = new Map<string, string>()
-    activities.forEach((activity) => {
-      if (!map.has(activity.courseId)) {
-        map.set(activity.courseId, activity.color)
-      }
-    })
-    return map
-  }, [activities])
-
   const metrics = useMemo(() => {
     const todayMinutes = sumSessions(sessions, todayStart, tomorrow)
     const weekMinutes = sumSessions(sessions, weekStart, tomorrow)
     const monthMinutes = sumSessions(sessions, monthStart, tomorrow)
 
     const byDay = new Map<string, number>()
-    const byCourse = new Map<string, { name: string; minutes: number; color: string | null }>()
+    const byCourse = new Map<string, { name: string; minutes: number }>()
     const byWeekday = [0, 0, 0, 0, 0, 0, 0]
 
     sessions.forEach((session) => {
@@ -435,11 +414,9 @@ export function DashboardPage({
       const courseId = session.courseId
       const courseName = session.course?.name || 'Unknown'
       const existing = byCourse.get(courseId)
-      const activityColor = session.activity?.color ?? null
       byCourse.set(courseId, {
         name: courseName,
         minutes: (existing?.minutes ?? 0) + session.durationMinutes,
-        color: existing?.color ?? activityColor ?? courseColorByCourseId.get(courseId) ?? null,
       })
 
       const dayIndex = (startedAt.getDay() + 6) % 7
@@ -464,7 +441,7 @@ export function DashboardPage({
         courseId,
         course: value.name,
         minutes: value.minutes,
-        color: value.color ?? fallbackCourseColors[index % fallbackCourseColors.length],
+        color: fallbackCourseColors[index % fallbackCourseColors.length],
       }))
       .sort((a, b) => b.minutes - a.minutes)
 
@@ -479,7 +456,7 @@ export function DashboardPage({
       courseChart,
       weekChart,
     }
-  }, [courseColorByCourseId, monthStart, sessions, todayStart, tomorrow, weekStart])
+  }, [monthStart, sessions, todayStart, tomorrow, weekStart])
 
   const isoWeekday = now.getDay() === 0 ? 7 : now.getDay()
   const todayTarget = meQuery.data?.targets.find((target) => target.weekday === isoWeekday)?.targetMinutes ?? 90
@@ -653,6 +630,7 @@ export function DashboardPage({
     setLayoutDirty(true)
   }
 
+  const panelSurfaceClass = customizeMode ? 'shadow-soft' : 'border-0 bg-transparent shadow-none'
   const widgetContent: Record<WidgetId, ReactNode> = {
     today: (
       <Tile
@@ -755,13 +733,13 @@ export function DashboardPage({
         icon={Award}
         extra={
           <div className="flex flex-wrap gap-2 text-xs">
-            <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-1 text-amber-700">
+            <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-1 text-primary">
               <Medal className="h-3.5 w-3.5" /> G {metrics.medals.gold}
             </span>
-            <span className="inline-flex items-center gap-1 rounded-full bg-zinc-200 px-2 py-1 text-zinc-700">
+            <span className="inline-flex items-center gap-1 rounded-full bg-secondary px-2 py-1 text-secondary-foreground">
               <Medal className="h-3.5 w-3.5" /> S {metrics.medals.silver}
             </span>
-            <span className="inline-flex items-center gap-1 rounded-full bg-orange-100 px-2 py-1 text-orange-700">
+            <span className="inline-flex items-center gap-1 rounded-full bg-primary/5 px-2 py-1 text-primary/80">
               <Medal className="h-3.5 w-3.5" /> B {metrics.medals.bronze}
             </span>
           </div>
@@ -770,8 +748,8 @@ export function DashboardPage({
     ),
     focusInsights: (
       <Card
-        hoverEffect={Boolean(tileDeepLinks.focusInsights)}
-        className={cn('h-full min-w-0 shadow-soft', tileDeepLinks.focusInsights && 'dashboard-widget')}
+        hoverEffect={Boolean(customizeMode && tileDeepLinks.focusInsights)}
+        className={cn('h-full min-w-0', panelSurfaceClass, tileDeepLinks.focusInsights && 'dashboard-widget')}
       >
         <CardHeader>
           <CardTitle>Focus Insights</CardTitle>
@@ -805,10 +783,11 @@ export function DashboardPage({
     ),
     heatmap: (
       <Card
-        hoverEffect={Boolean(tileDeepLinks.heatmap)}
+        hoverEffect={Boolean(customizeMode && tileDeepLinks.heatmap)}
         id="dashboard-study-heatmap"
         className={cn(
-          'h-full shadow-soft',
+          'h-full',
+          panelSurfaceClass,
           tileDeepLinks.heatmap && 'dashboard-widget',
           highlightedAnchorId === 'dashboard-study-heatmap' &&
             'evidence-highlight-pulse ring-2 ring-primary ring-offset-2 ring-offset-background',
@@ -849,7 +828,7 @@ export function DashboardPage({
             </div>
           </div>
         </CardHeader>
-        <CardContent className="overflow-x-auto rounded-xl border border-border/60 bg-gradient-to-br from-primary/10 via-card to-secondary/40 p-4">
+        <CardContent className="overflow-x-auto border-t border-border/50 p-4">
           {heatmap.weeks.length === 0 ? (
             <p className="text-sm text-muted-foreground">No study data yet.</p>
           ) : (
@@ -896,10 +875,11 @@ export function DashboardPage({
     ),
     trend: (
       <Card
-        hoverEffect={Boolean(tileDeepLinks.trend)}
+        hoverEffect={Boolean(customizeMode && tileDeepLinks.trend)}
         id="dashboard-productivity-trend"
         className={cn(
-          'h-full shadow-soft',
+          'h-full',
+          panelSurfaceClass,
           tileDeepLinks.trend && 'dashboard-widget',
           highlightedAnchorId === 'dashboard-productivity-trend' &&
             'evidence-highlight-pulse ring-2 ring-primary ring-offset-2 ring-offset-background',
@@ -914,7 +894,7 @@ export function DashboardPage({
             {productivityQuery.data?.explanation.breaks ?? 0}.
           </CardDescription>
         </CardHeader>
-        <CardContent className="h-[220px] min-w-0">
+        <CardContent className="h-[220px] min-w-0 border-t border-border/50 pt-4">
           {productivityQuery.data?.weeklyTrend.length ? (
             <ResponsiveContainer width="100%" height={180} minWidth={0} minHeight={180}>
               <AreaChart data={productivityQuery.data.weeklyTrend}>
@@ -929,9 +909,10 @@ export function DashboardPage({
                   dataKey="date"
                   tickLine={false}
                   axisLine={false}
+                  tick={{ fill: 'hsl(var(--muted-foreground))', fontSize: 12 }}
                   tickFormatter={(value) => value.slice(5)}
                 />
-                <YAxis domain={[0, 100]} tickLine={false} axisLine={false} width={40} />
+                <YAxis domain={[0, 100]} tickLine={false} axisLine={false} width={40} tick={{ fill: 'hsl(var(--muted-foreground))', fontSize: 12 }} />
                 <Tooltip
                   content={({ active, payload, label }) => {
                     if (!active || !payload?.length) return null
@@ -965,14 +946,14 @@ export function DashboardPage({
     ),
     courseChart: (
       <Card
-        hoverEffect={Boolean(tileDeepLinks.courseChart)}
-        className={cn('h-full min-w-0 shadow-soft', tileDeepLinks.courseChart && 'dashboard-widget')}
+        hoverEffect={Boolean(customizeMode && tileDeepLinks.courseChart)}
+        className={cn('h-full min-w-0', panelSurfaceClass, tileDeepLinks.courseChart && 'dashboard-widget')}
       >
         <CardHeader>
           <CardTitle>Minutes by Course</CardTitle>
           <CardDescription>Distribution of focused time across your subjects.</CardDescription>
         </CardHeader>
-        <CardContent className="h-[320px] min-w-0">
+        <CardContent className="h-[320px] min-w-0 border-t border-border/50 pt-4">
           {!hasData ? (
             <p className="flex h-full items-center justify-center text-sm text-muted-foreground">No sessions yet to visualize.</p>
           ) : (
@@ -1000,10 +981,11 @@ export function DashboardPage({
     ),
     timeAnalysis: (
       <Card
-        hoverEffect={Boolean(tileDeepLinks.timeAnalysis)}
+        hoverEffect={Boolean(customizeMode && tileDeepLinks.timeAnalysis)}
         id="dashboard-time-analysis"
         className={cn(
-          'h-full min-w-0 shadow-soft',
+          'h-full min-w-0',
+          panelSurfaceClass,
           tileDeepLinks.timeAnalysis && 'dashboard-widget',
           highlightedAnchorId === 'dashboard-time-analysis' &&
             'evidence-highlight-pulse ring-2 ring-primary ring-offset-2 ring-offset-background',
@@ -1013,15 +995,15 @@ export function DashboardPage({
           <CardTitle>Time Analysis</CardTitle>
           <CardDescription>Minutes by day of week based on your logged sessions.</CardDescription>
         </CardHeader>
-        <CardContent className="h-[320px] min-w-0">
+        <CardContent className="h-[320px] min-w-0 border-t border-border/50 pt-4">
           {!hasData ? (
             <p className="flex h-full items-center justify-center text-sm text-muted-foreground">No sessions yet to analyze.</p>
           ) : (
             <ResponsiveContainer width="100%" height={240} minWidth={0} minHeight={240}>
               <BarChart data={metrics.weekChart} barCategoryGap={18}>
                 <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--chart-grid))" />
-                <XAxis dataKey="day" tickLine={false} axisLine={false} />
-                <YAxis tickFormatter={(value) => `${value}m`} tickLine={false} axisLine={false} width={46} />
+                <XAxis dataKey="day" tickLine={false} axisLine={false} tick={{ fill: 'hsl(var(--muted-foreground))', fontSize: 12 }} />
+                <YAxis tickFormatter={(value) => `${value}m`} tickLine={false} axisLine={false} width={46} tick={{ fill: 'hsl(var(--muted-foreground))', fontSize: 12 }} />
                 <Tooltip content={<ChartTooltip />} />
                 <Bar dataKey="minutes" fill="hsl(var(--chart-1))" radius={[8, 8, 0, 0]} />
               </BarChart>
@@ -1031,7 +1013,7 @@ export function DashboardPage({
       </Card>
     ),
     atRisk: (
-      <Card hoverEffect={Boolean(tileDeepLinks.atRisk)} className={cn('h-full shadow-soft', tileDeepLinks.atRisk && 'dashboard-widget')}>
+      <Card hoverEffect={Boolean(customizeMode && tileDeepLinks.atRisk)} className={cn('h-full', panelSurfaceClass, tileDeepLinks.atRisk && 'dashboard-widget')}>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <AlertTriangle className="h-4 w-4 text-destructive" />
@@ -1047,7 +1029,7 @@ export function DashboardPage({
               .filter((item) => item.riskLevel !== 'low')
               .slice(0, 4)
               .map((item) => (
-                <div key={item.courseId} className="rounded-md border border-border/70 bg-background/70 p-2.5">
+                <div key={item.courseId} className="border-t border-border/50 py-3 first:border-t-0 first:pt-0">
                   <div className="flex items-center justify-between gap-2">
                     <p className="text-sm font-medium">{item.courseName}</p>
                     <Badge
@@ -1100,20 +1082,23 @@ export function DashboardPage({
 
   return (
     <PageContainer>
-      <PageHeader
-        title={now.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}
-        subtitle={
-          <span className="mt-1 inline-flex flex-wrap items-center gap-2">
-            <Badge variant="outline" className="gap-1">
-              <CalendarDays className="h-3.5 w-3.5" />
-              Calendar week {isoWeekNumber(now)}
-            </Badge>
-            <Badge>{schoolLabel}</Badge>
-          </span>
-        }
-        actions={(
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <div className="min-w-0">
+          <h1 className="text-3xl font-semibold tracking-tight md:text-4xl">
+            {now.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}
+          </h1>
+          <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
+            <CalendarDays className="h-4 w-4 text-primary" />
+            <span>Calendar week {isoWeekNumber(now)}</span>
+            <span aria-hidden="true">·</span>
+            <span>{schoolLabel}</span>
+          </p>
+        </div>
+        <label className="flex w-full flex-col gap-1 text-xs font-medium text-muted-foreground sm:w-auto">
+          School year
           <select
-            className="h-10 min-w-64 rounded-md border border-input bg-background px-3 text-sm"
+            aria-label="School year"
+            className="h-9 min-w-64 border-0 border-b border-border/70 bg-transparent px-0 text-sm text-foreground outline-none transition-colors focus:border-primary focus:ring-0"
             value={schoolLabel}
             onChange={(event) => setSchoolLabel(event.target.value)}
           >
@@ -1123,55 +1108,50 @@ export function DashboardPage({
               </option>
             ))}
           </select>
-        )}
-      />
+        </label>
+      </div>
 
-      <Card hoverEffect={false} className="shadow-soft">
-        <CardHeader>
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <CardTitle className="flex items-center gap-2">
-                <LayoutGrid className="h-4 w-4 text-primary" />
-                Dashboard Layout
-              </CardTitle>
-              <CardDescription>Drag widgets, hide or add them, then save your layout.</CardDescription>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <Button variant={customizeMode ? 'secondary' : 'outline'} onClick={() => setCustomizeMode((current) => !current)}>
-                {customizeMode ? 'Done editing' : 'Customize'}
-              </Button>
+      <section className="flex flex-wrap items-center justify-between gap-3 border-y border-border/50 py-2">
+        <div className="flex min-w-0 items-center gap-2 text-sm text-muted-foreground">
+          <LayoutGrid className="h-4 w-4 text-primary" />
+          <span className="font-medium text-foreground">Dashboard layout</span>
+          {customizeMode ? <span className="hidden sm:inline">· Drag widgets to rearrange</span> : null}
+        </div>
+        <div className="flex flex-wrap items-center gap-1">
+          {customizeMode ? (
+            <>
               <Button
-                variant="outline"
+                variant="ghost"
+                size="sm"
                 onClick={resetLayout}
                 disabled={!layoutDirty && JSON.stringify(widgetOrder) === JSON.stringify(defaultWidgetOrder)}
               >
                 Reset
               </Button>
-              <Button onClick={saveLayout} disabled={!layoutDirty}>
+              <Button size="sm" onClick={saveLayout} disabled={!layoutDirty}>
                 <Save className="h-4 w-4" />
-                Save layout
+                Save
               </Button>
+            </>
+          ) : null}
+          <Button variant={customizeMode ? 'secondary' : 'ghost'} size="sm" onClick={() => setCustomizeMode((current) => !current)}>
+            {customizeMode ? 'Done' : 'Customize'}
+          </Button>
+        </div>
+        {customizeMode && hiddenWidgets.length > 0 ? (
+          <div className="w-full border-t border-border/40 pt-3">
+            <p className="mb-2 text-xs text-muted-foreground">Add a hidden widget</p>
+            <div className="flex flex-wrap gap-2">
+              {hiddenWidgets.map((widget) => (
+                <Button key={widget} variant="outline" size="sm" onClick={() => addWidget(widget)}>
+                  <Plus className="h-3.5 w-3.5" />
+                  {widgetLabel[widget]}
+                </Button>
+              ))}
             </div>
           </div>
-        </CardHeader>
-        {customizeMode ? (
-          <CardContent className="space-y-3">
-            <p className="text-sm text-muted-foreground">Tip: drag widgets by dropping one card onto another card.</p>
-            {hiddenWidgets.length === 0 ? (
-              <p className="text-sm text-muted-foreground">All widgets are visible.</p>
-            ) : (
-              <div className="flex flex-wrap gap-2">
-                {hiddenWidgets.map((widget) => (
-                  <Button key={widget} variant="outline" size="sm" onClick={() => addWidget(widget)}>
-                    <Plus className="h-3.5 w-3.5" />
-                    {widgetLabel[widget]}
-                  </Button>
-                ))}
-              </div>
-            )}
-          </CardContent>
         ) : null}
-      </Card>
+      </section>
 
       {customizeMode ? (
       <SectionGrid className="items-start gap-6 xl:grid-cols-4 2xl:grid-cols-4">
@@ -1243,7 +1223,8 @@ export function DashboardPage({
       </SectionGrid>
       ) : (
       <div className="space-y-6">
-        <div className="grid grid-cols-1 items-start gap-6 md:grid-cols-2 xl:grid-cols-4">
+        <section aria-label="Study overview" className="rounded-2xl border border-border/60 bg-card/60 px-4 py-2 md:px-6">
+        <div className="grid grid-cols-1 items-start gap-x-6 sm:grid-cols-2 xl:grid-cols-4">
           {summaryVisibleWidgets.map((widget) => {
           const isInteractive = Boolean(tileDeepLinks[widget])
           return (
@@ -1251,7 +1232,7 @@ export function DashboardPage({
             layout
             key={widget}
             className={cn(
-              'relative',
+              'relative py-3 sm:py-4',
               widget === 'focusInsights' ? 'md:col-span-2 xl:col-span-1' : 'col-span-1',
               isInteractive &&
                 !customizeMode &&
@@ -1291,8 +1272,10 @@ export function DashboardPage({
           )
         })}
         </div>
+        </section>
 
-        <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-2">
+        <section aria-label="Study charts and analysis" className="rounded-2xl border border-border/60 bg-card/40 p-4 md:p-6">
+        <div className="grid grid-cols-1 items-start gap-x-8 divide-y divide-border/50 xl:grid-cols-2 xl:divide-y-0">
           {evidenceVisibleWidgets.map((widget) => {
           const isInteractive = Boolean(tileDeepLinks[widget])
           return (
@@ -1301,6 +1284,7 @@ export function DashboardPage({
             key={widget}
             className={cn(
               'relative',
+              'py-5 first:pt-0 xl:py-6 xl:first:pt-0',
               widget === 'heatmap' ? 'xl:col-span-2' : 'col-span-1',
               isInteractive &&
                 !customizeMode &&
@@ -1340,6 +1324,7 @@ export function DashboardPage({
           )
         })}
         </div>
+        </section>
       </div>
       )}
     </PageContainer>

@@ -5,42 +5,42 @@
 @tailwind utilities;
 
 :root {
-  --background: 345 42% 98%;
-  --foreground: 330 18% 18%;
+  --background: 220 24% 97%;
+  --foreground: 224 18% 17%;
   --card: 0 0% 100%;
-  --card-foreground: 330 18% 18%;
+  --card-foreground: 224 18% 17%;
   --popover: 0 0% 100%;
   --popover-foreground: 330 18% 18%;
-  --primary: 338 72% 58%;
-  --primary-foreground: 350 100% 99%;
-  --secondary: 340 48% 94%;
-  --secondary-foreground: 330 20% 24%;
-  --muted: 336 32% 93%;
-  --muted-foreground: 334 12% 44%;
-  --accent: 340 58% 91%;
-  --accent-foreground: 330 20% 24%;
+  --primary: 221 34% 40%;
+  --primary-foreground: 220 20% 98%;
+  --secondary: 220 22% 93%;
+  --secondary-foreground: 224 18% 20%;
+  --muted: 218 19% 91%;
+  --muted-foreground: 220 10% 44%;
+  --accent: 220 18% 90%;
+  --accent-foreground: 224 18% 20%;
   --destructive: 0 84% 60%;
   --destructive-foreground: 350 100% 99%;
-  --border: 336 24% 87%;
-  --input: 336 24% 87%;
-  --ring: 338 72% 58%;
+  --border: 216 16% 84%;
+  --input: 216 16% 84%;
+  --ring: 221 34% 40%;
   --card-hover: 0 0% 100%;
-  --chart-1: 338 72% 58%;
-  --chart-2: 356 84% 72%;
-  --chart-3: 266 62% 58%;
+  --chart-1: 221 34% 40%;
+  --chart-2: 199 72% 43%;
+  --chart-3: 276 48% 56%;
   --chart-4: 191 76% 46%;
   --chart-5: 39 94% 56%;
-  --chart-grid: 336 34% 86%;
-  --chart-glow: 338 72% 58%;
+  --chart-grid: 214 18% 86%;
+  --chart-glow: 221 34% 40%;
   --radius: 0.9rem;
   --motion-fast: 0.16s;
   --motion-medium: 0.2s;
   --motion-slow: 0.34s;
   --motion-ease: cubic-bezier(0.22, 1, 0.36, 1);
   --bg-accent:
-    radial-gradient(circle at 0% 0%, rgba(252, 221, 234, 0.8), transparent 38%),
-    radial-gradient(circle at 95% 12%, rgba(247, 233, 244, 0.72), transparent 34%);
-  --theme-shadow: 0 14px 32px rgba(140, 64, 99, 0.14);
+    radial-gradient(circle at 0% 0%, rgba(222, 232, 247, 0.58), transparent 38%),
+    radial-gradient(circle at 95% 12%, rgba(235, 241, 250, 0.56), transparent 34%);
+  --theme-shadow: 0 12px 24px rgba(96, 108, 127, 0.12);
 }
 
 [data-theme='soft-rose'],
@@ -86,7 +86,7 @@
   --card-foreground: 220 18% 92%;
   --popover: 232 21% 13%;
   --popover-foreground: 220 18% 92%;
-  --primary: 326 82% 66%;
+  --primary: 212 92% 65%;
   --primary-foreground: 232 22% 10%;
   --secondary: 230 14% 21%;
   --secondary-foreground: 220 18% 92%;
@@ -98,18 +98,18 @@
   --destructive-foreground: 0 0% 97%;
   --border: 230 16% 26%;
   --input: 230 16% 26%;
-  --ring: 326 82% 66%;
+  --ring: 212 92% 65%;
   --card-hover: 231 22% 15%;
-  --chart-1: 326 82% 66%;
+  --chart-1: 212 92% 65%;
   --chart-2: 268 84% 69%;
   --chart-3: 191 84% 60%;
   --chart-4: 40 92% 58%;
   --chart-5: 156 64% 46%;
   --chart-grid: 229 18% 28%;
-  --chart-glow: 326 82% 66%;
+  --chart-glow: 212 92% 65%;
   --bg-accent:
-    radial-gradient(circle at 8% 0%, rgba(118, 45, 88, 0.5), transparent 35%),
-    radial-gradient(circle at 96% 8%, rgba(56, 53, 96, 0.45), transparent 34%);
+    radial-gradient(circle at 8% 0%, rgba(45, 85, 145, 0.34), transparent 35%),
+    radial-gradient(circle at 96% 8%, rgba(56, 65, 118, 0.32), transparent 34%);
   --theme-shadow: 0 18px 34px rgba(4, 8, 20, 0.42);
 }
 
@@ -330,7 +330,7 @@ body.timer-fullscreen-active {
   backdrop-filter: blur(12px);
   background: hsl(var(--card) / 0.72);
   border-color: hsl(var(--border) / 0.9);
-  box-shadow: 0 12px 26px rgba(120, 40, 90, 0.12);
+  box-shadow: 0 12px 26px hsl(var(--primary) / 0.14);
 }
 
 [data-widget-style='flat'] .dashboard-widget {
