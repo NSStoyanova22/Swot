@@ -344,8 +344,8 @@ export function InsightsPage({
         <div className="grid grid-cols-1 gap-5 xl:grid-cols-2 xl:divide-x xl:divide-border/50">
           <div className="min-w-0 xl:pr-5">
             <h3 className="mb-2 text-sm font-medium">Weekly Productivity Trend</h3>
-            <div className="h-[260px] min-w-0">
-              <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={200}>
+            <div className="h-[260px] w-full min-w-0">
+              <ResponsiveContainer width="100%" height="100%" minWidth={1} minHeight={200}>
                 <AreaChart data={insights.charts.productivityTrend}>
                   <defs>
                     <linearGradient id="insightsProductivityFill" x1="0" y1="0" x2="0" y2="1">
@@ -364,8 +364,8 @@ export function InsightsPage({
           </div>
           <div className="min-w-0 border-t border-border/50 pt-4 xl:border-l-0 xl:border-t-0 xl:pl-5 xl:pt-0">
             <h3 className="mb-2 text-sm font-medium">Sessions & Minutes by Week</h3>
-            <div className="h-[260px] min-w-0">
-              <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={200}>
+            <div className="h-[260px] w-full min-w-0">
+              <ResponsiveContainer width="100%" height="100%" minWidth={1} minHeight={200}>
                 <ComposedChart data={insights.charts.sessionTrend}>
                   <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--chart-grid))" />
                   <XAxis dataKey="week" tickLine={false} axisLine={false} />
@@ -391,11 +391,11 @@ export function InsightsPage({
           <div className="min-w-0 border-b border-border/50 pb-4 lg:pr-4">
             <h3 className="text-sm font-medium">Minutes by Course</h3>
             <p className="mb-2 text-xs text-muted-foreground">Focused time grouped by subject.</p>
-            <div className="h-[260px] min-w-0">
+            <div className="h-[260px] w-full min-w-0">
               {courseMinutes.length === 0 ? (
                 <p className="flex h-full items-center justify-center text-sm text-muted-foreground">No sessions yet to visualize.</p>
               ) : (
-                <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={200}>
+                <ResponsiveContainer width="100%" height="100%" minWidth={1} minHeight={200}>
                   <PieChart>
                     <Pie data={courseMinutes} dataKey="minutes" nameKey="course" innerRadius={54} outerRadius={92} paddingAngle={3}>
                       {courseMinutes.map((entry) => <Cell key={entry.courseId} fill={entry.color} />)}
@@ -410,8 +410,8 @@ export function InsightsPage({
           <div id="insights-weekday-analysis" className="min-w-0 border-b border-border/50 pb-4 lg:pl-4">
             <h3 className="text-sm font-medium">Minutes by Weekday</h3>
             <p className="mb-2 text-xs text-muted-foreground">Total focused minutes for each weekday.</p>
-            <div className="h-[260px] min-w-0">
-              <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={200}>
+            <div className="h-[260px] w-full min-w-0">
+              <ResponsiveContainer width="100%" height="100%" minWidth={1} minHeight={200}>
                 <BarChart data={insights.charts.weekdayMinutes} barCategoryGap={18}>
                   <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--chart-grid))" />
                   <XAxis dataKey="day" tickLine={false} axisLine={false} />
@@ -425,8 +425,8 @@ export function InsightsPage({
           <div className="min-w-0 pt-1 lg:col-span-2">
             <h3 className="text-sm font-medium">Minutes by Hour Range</h3>
             <p className="mb-2 text-xs text-muted-foreground">Study minutes across the day; the summary above gives the peak window’s share.</p>
-            <div className="h-[280px] min-w-0">
-              <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={220}>
+            <div className="h-[280px] w-full min-w-0">
+              <ResponsiveContainer width="100%" height="100%" minWidth={1} minHeight={220}>
                 <BarChart data={insights.charts.hourRangeMinutes} barCategoryGap={18} margin={{ top: 8, right: 8, left: 4, bottom: isCompact ? 40 : 20 }}>
                   <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--chart-grid))" />
                   <XAxis dataKey="range" tickLine={false} axisLine={false} interval="preserveStartEnd" tickFormatter={(value: string) => (isCompact ? shortenHourRangeLabel(value) : value)} angle={isCompact ? -25 : 0} textAnchor={isCompact ? 'end' : 'middle'} height={isCompact ? 52 : 30} fontSize={11} />
