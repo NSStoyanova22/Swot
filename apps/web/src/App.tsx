@@ -5,7 +5,6 @@ import {
   Award,
   BarChart3,
   BookOpen,
-  CalendarClock,
   CalendarDays,
   Clock3,
   Gauge,
@@ -33,7 +32,6 @@ import { DashboardPage } from '@/features/dashboard/dashboard-page'
 import { CelebrationOverlay } from '@/features/celebration/CelebrationOverlay'
 import { GradesPage } from '@/features/grades/grades-page'
 import { InsightsPage } from '@/features/insights/insights-page'
-import { PlannerPage } from '@/features/planner/planner-page'
 import { SessionsPage } from '@/features/sessions/sessions-page'
 import { SettingsPage } from '@/features/settings/settings-page'
 import { TimerPage } from '@/features/timer/timer-page'
@@ -49,7 +47,6 @@ const navigation = [
   { name: 'Timer', label: 'Timer', icon: Clock3 },
   { name: 'Sessions', label: 'Sessions', icon: Gauge },
   { name: 'Courses', label: 'Courses', icon: BookOpen },
-  { name: 'Planner', label: 'Planner', icon: CalendarClock },
   { name: 'Grades', label: 'Grades', icon: GraduationCap },
   { name: 'Calendar', label: 'Calendar', icon: CalendarDays },
   { name: 'Insights', label: 'Insights', icon: BarChart3 },
@@ -68,10 +65,11 @@ const navLabels: Record<NavName, string> = Object.fromEntries(navigation.map((it
   string
 >
 const deepLinkAnchorNavMap: Partial<Record<string, NavName>> = {
-  'dashboard-time-analysis': 'Dashboard',
-  'dashboard-productivity-trend': 'Dashboard',
   'dashboard-study-heatmap': 'Dashboard',
-  'insights-productivity-trend': 'Insights',
+  'insights-study-trends': 'Insights',
+  'insights-weekday-analysis': 'Insights',
+  'insights-recommendations': 'Insights',
+  'insights-at-risk': 'Insights',
 }
 
 function WorkspaceApp({ authSession, onLogout }: { authSession: AuthSession; onLogout: () => void }) {
@@ -179,7 +177,7 @@ function WorkspaceApp({ authSession, onLogout }: { authSession: AuthSession; onL
           '2': 'Timer',
           '3': 'Sessions',
           '4': 'Courses',
-          '5': 'Planner',
+          '5': 'Grades',
           '6': 'Calendar',
           '7': 'Insights',
           '8': 'Achievements',
@@ -206,19 +204,18 @@ function WorkspaceApp({ authSession, onLogout }: { authSession: AuthSession; onL
     if (activeNav === 'Sessions') return <SessionsPage openCreateSignal={createSessionSignal} />
     if (activeNav === 'Timer') return <TimerPage startFocusSignal={startTimerSignal} />
     if (activeNav === 'Courses') return <CoursesPage />
-    if (activeNav === 'Planner') {
-      return (
-        <PlannerPage
-          onStartFocusTask={() => {
-            setActiveNav('Timer')
-            setStartTimerSignal((current) => current + 1)
-            window.history.pushState({}, '', '/timer')
-          }}
-        />
-      )
-    }
     if (activeNav === 'Grades') return <GradesPage />
-    if (activeNav === 'Calendar') return <CalendarPage />
+    if (activeNav === 'Calendar') return <CalendarPage
+      onViewSessions={() => {
+        setActiveNav('Sessions')
+        window.history.pushState({}, '', '/sessions')
+      }}
+      onStartFocusTask={() => {
+        setActiveNav('Timer')
+        setStartTimerSignal((current) => current + 1)
+        window.history.pushState({}, '', '/timer')
+      }}
+    />
     if (activeNav === 'Achievements') return <AchievementsPage />
     if (activeNav === 'Insights') {
       return (

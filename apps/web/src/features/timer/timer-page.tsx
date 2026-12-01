@@ -669,7 +669,7 @@ export function TimerPage({ startFocusSignal = 0 }: { startFocusSignal?: number 
       try {
         await updateOrganizationTask(activeTask.id, { status: 'done', progress: 100 })
       } catch {
-        // Session was saved; task status update can be retried later from Planner.
+        // Session was saved; task status update can be retried later from Calendar.
       }
       timerSession.clearActiveTask()
       setShowTaskCelebration(true)

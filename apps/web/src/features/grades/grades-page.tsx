@@ -4,6 +4,7 @@ import { BarChart3, Calculator, CalendarPlus2, Check, GraduationCap, Pencil, Plu
 
 import { createCourse, getCourses, updateCourse } from '@/api/courses'
 import { getMe, updatePreferences } from '@/api/me'
+import { ApiError } from '@/api/client'
 import { autoAddPlannerBlocks, deletePlannerBlock } from '@/api/planner'
 import { createOrganizationTask } from '@/api/organization'
 import { bulkImportGrades, createGrade, createGradeCategory, createTerm, deleteAllGradesForTerm, deleteGrade, deleteGradeCategory, deleteTerm, extractTextFromImage, getAcademicRisk, getCelebrationState, getGradeCategories, getGradeTargets, getGrades, getGradesSummary, getGradesWhatIf, getTerms, importShkoloPdf, recordCelebration, updateGrade, updateGradeCategory, upsertGradeTarget } from '@/api/grades'
@@ -810,7 +811,7 @@ export function GradesPage() {
       queryClient.invalidateQueries({ queryKey: ['planner-overview'] })
       toast({
         variant: 'success',
-        title: 'Added to Planner',
+        title: 'Added to Calendar',
         description: `Added ${result.blocksCount} block${result.blocksCount === 1 ? '' : 's'} to ${result.dayLabels.join(' + ') || 'this week'}.`,
         actionLabel: result.blockIds.length ? 'Undo' : undefined,
         onAction: result.blockIds.length
@@ -1059,6 +1060,19 @@ export function GradesPage() {
           }
         }),
       )
+    },
+    onError: (error) => {
+      const details = error instanceof ApiError && typeof error.details === 'object' && error.details !== null
+        ? error.details as { error?: unknown }
+        : null
+      const description = typeof details?.error === 'string'
+        ? details.error
+        : error instanceof ApiError
+          ? `The API returned HTTP ${error.status}. Please try again or check the API logs.`
+          : error instanceof Error
+            ? error.message
+            : 'Please try again with a Shkolo PDF export.'
+      toast({ variant: 'error', title: 'Could not parse Shkolo PDF', description })
     },
   })
   const shkoloImportSaveMutation = useMutation({
@@ -2522,7 +2536,7 @@ export function GradesPage() {
                   onClick={() => shkoloExtractMutation.mutate()}
                   disabled={!shkoloForm.file || shkoloExtractMutation.isPending}
                 >
-                  Parse Shkolo PDF
+                  {shkoloExtractMutation.isPending ? 'Parsing PDF…' : 'Parse Shkolo PDF'}
                 </Button>
 
                 {shkoloMeta ? (

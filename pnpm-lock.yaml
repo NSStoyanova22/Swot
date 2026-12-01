@@ -44,6 +44,9 @@ importers:
       pdf-to-img:
         specifier: ^5.0.0
         version: 5.0.0
+      pdfjs-dist:
+        specifier: 5.4.296
+        version: 5.4.296
       tesseract.js:
         specifier: ^7.0.0
         version: 7.0.0
