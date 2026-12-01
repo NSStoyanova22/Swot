@@ -705,7 +705,8 @@ export async function routes(app: FastifyInstance) {
         for (const category of DEFAULT_GRADE_CATEGORIES) {
           await prisma.$executeRaw`
             INSERT INTO grade_categories (user_id, course_id, name, weight, drop_lowest)
-            VALUES (${getCurrentUserId()}, ${courseId}, ${category.name}, ${category.weight}, ${0})
+            VALUES (${getCurrentUserId()}, ${courseId}, ${category.name}, ${category.weight}, FALSE)
+            ON CONFLICT (user_id, course_id, name) DO NOTHING
           `;
         }
       }
@@ -1154,7 +1155,7 @@ export async function routes(app: FastifyInstance) {
         "Shkolo PDF upload metadata",
       );
 
-      const extracted = await extractShkoloPdfPages(bytes, { debugEnabled });
+      const extracted = await extractShkoloPdfPages(bytes);
       const pages = extracted.pages;
       const pageItemsByPage = extracted.pageItemsByPage ?? {};
       const extractedPageTextLengths = pages.map((page) => ({

@@ -1,4 +1,5 @@
 export type ShkoloParsedRow = {
+  sourceRowNumber?: number;
   extractedSubject: string;
   currentGrades: number[];
   term1: number | null;
@@ -231,6 +232,8 @@ function normalizeSubject(value: string) {
   return value
     .replace(/^\d+\s*[.)]\s*/, "")
     .replace(/\s+/g, " ")
+    .replace(/\(\s+/g, "(")
+    .replace(/\s+\)/g, ")")
     .replace(/^[\s:|,-]+|[\s:|,-]+$/g, "")
     .trim();
 }
@@ -292,7 +295,7 @@ function getKeywordXs(rows: ShkoloRowCluster[], keyword: string) {
       }
     }
   }
-  return out.sort((a, b) => a - b);
+  return uniqueCoordinates(out);
 }
 
 export function groupItemsIntoRows(items: ShkoloPdfPageItem[], yTolerance = 1.9) {
@@ -332,19 +335,21 @@ export function detectColumnBoundaries(rows: ShkoloRowCluster[]): ShkoloColumnBo
   const term2Xs = getKeywordXs(headerRows, "втори срок");
   const yearXs = getKeywordXs(headerRows, "годишна");
 
-  const term1X = term1Xs[0] ?? currentXs[0] ?? finalXs[0] ?? 190;
-  const term2X = term2Xs[0] ?? currentXs[1] ?? finalXs[1] ?? term1X + 150;
-  const yearX = yearXs[0] ?? finalXs[2] ?? term2X + 130;
+  const firstCurrentHeaderX = currentXs[0] ?? term1Xs[0] ?? 330;
+  const secondCurrentHeaderX = currentXs.find((x) => x > firstCurrentHeaderX + 40) ??
+    term2Xs[0] ?? firstCurrentHeaderX + 107;
+  const yearX = yearXs[0] ?? secondCurrentHeaderX + 100;
+  const firstFinalHeaderX = finalXs.find((x) => x > firstCurrentHeaderX + 35 && x < secondCurrentHeaderX - 8) ??
+    firstCurrentHeaderX + 60;
+  const secondFinalHeaderX = finalXs.find((x) => x > secondCurrentHeaderX + 35) ??
+    secondCurrentHeaderX + 50;
 
-  const t1StartX = Math.min(term1X, currentXs[0] ?? term1X);
-  const t2StartX = Math.min(term2X, currentXs[1] ?? term2X);
-  const t1FinalX =
-    finalXs.find((x) => x > t1StartX + 8 && x < t2StartX - 6) ??
-    ((t1StartX + t2StartX) / 2);
-  const t2FinalX =
-    finalXs.find((x) => x > t2StartX + 8 && x < yearX - 6) ??
-    ((t2StartX + yearX) / 2);
-  const subjectMaxX = Math.max(85, Math.min(t1StartX, term1X) - 14);
+  // Captions are centered in their cells; grade glyphs begin just to their left.
+  const t1StartX = firstCurrentHeaderX - 12;
+  const t1FinalX = firstFinalHeaderX - 6;
+  const t2StartX = secondCurrentHeaderX - 6;
+  const t2FinalX = secondFinalHeaderX - 6;
+  const subjectMaxX = Math.max(85, t1StartX - 10);
 
   return {
     subjectMaxX,
@@ -352,7 +357,7 @@ export function detectColumnBoundaries(rows: ShkoloRowCluster[]): ShkoloColumnBo
     t1FinalX,
     t2StartX,
     t2FinalX,
-    yearStartX: Math.max(yearX, t2FinalX + 10),
+    yearStartX: Math.max(yearX - 10, t2FinalX + 10),
   };
 }
 
@@ -381,17 +386,9 @@ function isSubjectStartRow(row: ShkoloRowCluster, subjectMaxX: number) {
   };
 }
 
-function dedupeNearbyValues(values: number[]) {
-  if (!values.length) return values;
+function uniqueCoordinates(values: number[]) {
   const sorted = values.slice().sort((a, b) => a - b);
-  const deduped: number[] = [sorted[0] ?? 0];
-  for (let index = 1; index < sorted.length; index += 1) {
-    const current = sorted[index] ?? 0;
-    const last = deduped[deduped.length - 1] ?? 0;
-    if (Math.abs(current - last) < 0.01) continue;
-    deduped.push(current);
-  }
-  return deduped;
+  return sorted.filter((value, index) => index === 0 || Math.abs(value - (sorted[index - 1] ?? value)) >= 0.5);
 }
 
 export function parseShkoloPageItems(
@@ -404,7 +401,7 @@ export function parseShkoloPageItems(
   if (!boundaries) {
     return {
       rows: [],
-      skippedRows: rows.length,
+      skippedRows: 0,
       parseWarnings: ["Could not detect table headers/column boundaries."],
     };
   }
@@ -423,21 +420,16 @@ export function parseShkoloPageItems(
     rawRows: string[];
     parseWarnings: string[];
   } | null = null;
+  let currentPage: number | null = null;
 
   const flushCurrent = () => {
     if (!current) return;
     const subjectName = normalizeSubject(current.subjectParts.join(" "));
     if (!subjectName || !isSubjectLike(subjectName)) {
-      skippedRows += current.rawRows.length;
+      skippedRows += 1;
       current = null;
       return;
     }
-
-    current.t1Current = dedupeNearbyValues(current.t1Current);
-    current.t2Current = dedupeNearbyValues(current.t2Current);
-    current.t1Final = dedupeNearbyValues(current.t1Final);
-    current.t2Final = dedupeNearbyValues(current.t2Final);
-    current.yearFinal = dedupeNearbyValues(current.yearFinal);
 
     if (!current.t1Current.length && !current.t2Current.length) {
       current.parseWarnings.push("No current grades detected in table regions.");
@@ -446,6 +438,7 @@ export function parseShkoloPageItems(
     if (!current.t2Final.length) current.parseWarnings.push("No term 2 final detected.");
 
     parsedRows.push({
+      sourceRowNumber: current.index,
       extractedSubject: subjectName,
       currentGrades: [...current.t1Current, ...current.t2Current],
       term1: current.t1Final.length ? current.t1Final[current.t1Final.length - 1] ?? null : null,
@@ -466,8 +459,9 @@ export function parseShkoloPageItems(
   };
 
   for (const row of rows) {
+    if (currentPage !== null && row.page !== currentPage) flushCurrent();
+    currentPage = row.page;
     if (isGarbageRow(row.rowText)) {
-      skippedRows += 1;
       continue;
     }
     if (hasHeaderKeywords(row)) continue;
@@ -487,7 +481,6 @@ export function parseShkoloPageItems(
         parseWarnings: [],
       };
     } else if (!current) {
-      skippedRows += 1;
       continue;
     } else {
       current.rawRows.push(row.rowText);
@@ -619,6 +612,9 @@ function parseLineFallback(line: string): ShkoloParsedRow | null {
     currentGrades.length > 0 ? currentGrades : extractGradeTokens(normalized);
 
   return {
+    ...(normalized.match(SUBJECT_START_REGEX)?.[1]
+      ? { sourceRowNumber: Number(normalized.match(SUBJECT_START_REGEX)?.[1]) }
+      : {}),
     extractedSubject: subject,
     currentGrades: fallbackCurrent,
     term1,
@@ -737,7 +733,7 @@ export function parseShkoloDiaryText(pagesText: string[]): ShkoloDiaryParseResul
     if (row) {
       rows.push(row);
     } else {
-      skippedLines += currentBlock.length;
+      skippedLines += 1;
     }
     currentBlock = [];
   };
@@ -751,8 +747,6 @@ export function parseShkoloDiaryText(pagesText: string[]): ShkoloDiaryParseResul
 
     if (currentBlock.length) {
       currentBlock.push(line);
-    } else {
-      skippedLines += 1;
     }
   }
 
@@ -761,72 +755,17 @@ export function parseShkoloDiaryText(pagesText: string[]): ShkoloDiaryParseResul
 }
 
 function mergeRows(rows: ShkoloParsedRow[]) {
-  const bySubject = new Map<string, ShkoloParsedRow>();
-
-  for (const row of rows) {
-    const key = row.extractedSubject.toLowerCase();
-    const existing = bySubject.get(key);
-    if (!existing) {
-      const baseRow: ShkoloParsedRow = {
-        extractedSubject: row.extractedSubject,
-        currentGrades: [...row.currentGrades],
-        term1: row.term1,
-        term2: row.term2,
-        term1Final: row.term1Final ?? row.term1 ?? null,
-        term2Final: row.term2Final ?? row.term2 ?? null,
-        yearFinal: row.yearFinal ?? null,
-        confidence: row.confidence ?? 0,
-        t1FinalGrade: row.t1FinalGrade ?? row.term1Final ?? row.term1 ?? null,
-        t2FinalGrade: row.t2FinalGrade ?? row.term2Final ?? row.term2 ?? null,
-        yearFinalGrade: row.yearFinalGrade ?? row.yearFinal ?? null,
-      };
-      if (row.t1CurrentGrades) baseRow.t1CurrentGrades = [...row.t1CurrentGrades];
-      if (row.t2CurrentGrades) baseRow.t2CurrentGrades = [...row.t2CurrentGrades];
-      if (row.rawRowText) baseRow.rawRowText = row.rawRowText;
-      if (row.parseWarnings?.length) baseRow.parseWarnings = [...row.parseWarnings];
-      bySubject.set(key, baseRow);
-      continue;
-    }
-
-    existing.currentGrades.push(...row.currentGrades);
-    if (row.t1CurrentGrades?.length) {
-      existing.t1CurrentGrades = [...(existing.t1CurrentGrades ?? []), ...row.t1CurrentGrades];
-    }
-    if (row.t2CurrentGrades?.length) {
-      existing.t2CurrentGrades = [...(existing.t2CurrentGrades ?? []), ...row.t2CurrentGrades];
-    }
-    if (existing.term1 == null && row.term1 != null) existing.term1 = row.term1;
-    if (existing.term2 == null && row.term2 != null) existing.term2 = row.term2;
-    if ((existing.term1Final ?? null) == null && (row.term1Final ?? row.term1 ?? null) != null) {
-      existing.term1Final = row.term1Final ?? row.term1 ?? null;
-    }
-    if ((existing.term2Final ?? null) == null && (row.term2Final ?? row.term2 ?? null) != null) {
-      existing.term2Final = row.term2Final ?? row.term2 ?? null;
-    }
-    if ((existing.yearFinal ?? null) == null && row.yearFinal != null) {
-      existing.yearFinal = row.yearFinal;
-    }
-    if ((existing.t1FinalGrade ?? null) == null && (row.t1FinalGrade ?? null) != null) {
-      existing.t1FinalGrade = row.t1FinalGrade ?? null;
-    }
-    if ((existing.t2FinalGrade ?? null) == null && (row.t2FinalGrade ?? null) != null) {
-      existing.t2FinalGrade = row.t2FinalGrade ?? null;
-    }
-    if ((existing.yearFinalGrade ?? null) == null && (row.yearFinalGrade ?? null) != null) {
-      existing.yearFinalGrade = row.yearFinalGrade ?? null;
-    }
-    if (!existing.rawRowText && row.rawRowText) {
-      existing.rawRowText = row.rawRowText;
-    }
-    if (row.parseWarnings?.length) {
-      existing.parseWarnings = [...(existing.parseWarnings ?? []), ...row.parseWarnings];
-    }
-    existing.confidence = Math.max(existing.confidence ?? 0, row.confidence ?? 0);
-  }
-
-  return Array.from(bySubject.values()).map((row) => {
+  return rows.map((row) => {
     const normalized: ShkoloParsedRow = {
       ...row,
+      term1: row.term1Final ?? row.term1 ?? null,
+      term2: row.term2Final ?? row.term2 ?? null,
+      term1Final: row.term1Final ?? row.term1 ?? null,
+      term2Final: row.term2Final ?? row.term2 ?? null,
+      yearFinal: row.yearFinalGrade ?? row.yearFinal ?? null,
+      t1FinalGrade: row.t1FinalGrade ?? row.term1Final ?? row.term1 ?? null,
+      t2FinalGrade: row.t2FinalGrade ?? row.term2Final ?? row.term2 ?? null,
+      yearFinalGrade: row.yearFinalGrade ?? row.yearFinal ?? null,
       currentGrades: row.currentGrades.filter((grade) => Number.isFinite(grade)),
     };
     if (row.t1CurrentGrades) {
@@ -859,7 +798,9 @@ export function parseShkoloPages(
       : null;
   const diary = parseShkoloDiaryText(pages.map((page) => page.text));
   const rows: ShkoloParsedRow[] = [];
-  let skippedLines = diary.skippedLines + (coordinateParsed?.skippedRows ?? 0);
+  let skippedLines = coordinateParsed?.rows.length
+    ? coordinateParsed.skippedRows
+    : diary.skippedLines;
   const parseWarnings = coordinateParsed?.parseWarnings
     ? [...coordinateParsed.parseWarnings]
     : [];
@@ -871,6 +812,7 @@ export function parseShkoloPages(
   if (!rows.length) {
     for (const diaryRow of diary.rows) {
       rows.push({
+        sourceRowNumber: diaryRow.index,
         extractedSubject: diaryRow.extractedSubject,
         currentGrades: diaryRow.currentGrades,
         term1: diaryRow.term1Final,
@@ -889,7 +831,7 @@ export function parseShkoloPages(
       for (const line of lines) {
         const parsed = parseLineFallback(line);
         if (!parsed) {
-          skippedLines += 1;
+          if (SUBJECT_START_REGEX.test(normalizeText(line))) skippedLines += 1;
           continue;
         }
         rows.push(parsed);
@@ -907,9 +849,7 @@ export function parseShkoloPages(
 
 export async function extractShkoloPdfPages(
   input: Buffer,
-  options: { debugEnabled?: boolean } = {}
 ): Promise<ShkoloPdfExtractedContent> {
-  const debugEnabled = Boolean(options.debugEnabled);
   const pdfModulePath = "pdfjs-dist/legacy/build/pdf.mjs";
   const pdfjs = await import(pdfModulePath);
   const loadingTask = pdfjs.getDocument({
@@ -955,19 +895,11 @@ export async function extractShkoloPdfPages(
       text: normalizeText(lines.join("\n")),
     });
 
-    if (debugEnabled) {
-      pageItemsByPage[pageIndex] = items;
-    }
+    pageItemsByPage[pageIndex] = items;
   }
 
   await loadingTask.destroy();
-  if (debugEnabled) {
-    return {
-      pages,
-      pageItemsByPage,
-    };
-  }
-  return { pages };
+  return { pages, pageItemsByPage };
 }
 
 export async function renderPdfPagesToPng(input: Buffer) {

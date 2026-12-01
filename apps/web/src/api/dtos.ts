@@ -317,6 +317,7 @@ export type OcrTextResponseDto = {
 }
 
 export type ShkoloRowDto = {
+  sourceRowNumber?: number
   extractedSubject: string
   currentGrades: number[]
   term1: number | null
@@ -326,6 +327,7 @@ export type ShkoloRowDto = {
   t1FinalGrade?: number | null
   t2FinalGrade?: number | null
   yearFinalGrade?: number | null
+  yearFinal?: number | null
   rawRowText?: string
   parseWarnings?: string[]
 }

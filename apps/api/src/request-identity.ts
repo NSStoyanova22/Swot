@@ -17,7 +17,7 @@ export function getCurrentUserId() {
 export function registerAuthenticationGuard(app: FastifyInstance) {
   app.addHook("preHandler", (request, reply, done) => {
     const route = request.routeOptions.url ?? request.url;
-    if (route === "/health" || route.startsWith("/auth/")) return done();
+    if (route === "/health" || route === "/calendar.ics" || route.startsWith("/auth/")) return done();
     const token = request.cookies?.swot_session;
     void (async () => {
       const user = token ? await resolveSessionUser(token) : null;

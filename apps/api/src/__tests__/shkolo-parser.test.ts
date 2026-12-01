@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { parseShkoloDiaryText, parseShkoloPageItems, parseShkoloPages } from "../shkolo-pdf.js";
+import { makeShkoloTwoPageLayoutFixture } from "./fixtures/shkolo-two-page-layout.js";
 
 const fixture = `
 Справка за оценки
@@ -115,4 +116,43 @@ test("coordinate parser keeps grade tokens in the correct subject row", () => {
   assert.ok((math?.currentGrades.length ?? 0) >= 2);
   assert.ok((math?.t1CurrentGrades?.length ?? 0) >= 1);
   assert.ok((math?.t2CurrentGrades?.length ?? 0) >= 1);
+});
+
+test("two-page Shkolo layout keeps all 23 numbered subjects and maps grade columns", () => {
+  const fixture = makeShkoloTwoPageLayoutFixture();
+  const parsed = parseShkoloPages(fixture.pages, { pageItemsByPage: fixture.pageItemsByPage });
+
+  assert.equal(parsed.detectedYear, "2026/2027");
+  assert.equal(parsed.rows.length, 23);
+  assert.equal(parsed.skippedLines, 0);
+  assert.equal(parsed.rows.some((row) => /Средноаритметично/i.test(row.extractedSubject)), false);
+
+  const bel = parsed.rows.find((row) => row.sourceRowNumber === 2);
+  assert.ok(bel);
+  assert.equal(bel?.extractedSubject, "Български език и литература");
+  assert.deepEqual(bel?.t1CurrentGrades, [5, 6, 6, 5, 5]);
+
+  const firstAlgorithm = parsed.rows.find((row) => row.sourceRowNumber === 8);
+  assert.equal(firstAlgorithm?.extractedSubject, "Алгоритми и структури от данни - практика на професията (ИУЧ - СПП)");
+  assert.deepEqual(firstAlgorithm?.t1CurrentGrades, [6, 6, 6]);
+  assert.equal(firstAlgorithm?.yearFinalGrade, 6);
+
+  const internetTheory = parsed.rows.find((row) => row.sourceRowNumber === 11);
+  assert.equal(internetTheory?.extractedSubject, "Интернет програмиране - теория на професията (ИУЧ - СПП)");
+  assert.deepEqual(internetTheory?.t1CurrentGrades, [6, 4, 4, 4]);
+
+  const mathFirstTermFinal = parsed.rows.find((row) => row.sourceRowNumber === 3);
+  assert.equal(mathFirstTermFinal?.t1FinalGrade, 5);
+  const secondTermRow = parsed.rows.find((row) => row.sourceRowNumber === 5);
+  assert.deepEqual(secondTermRow?.t2CurrentGrades, [6, 5]);
+  assert.equal(parsed.rows.find((row) => row.sourceRowNumber === 6)?.t2FinalGrade, 5);
+
+  const duplicateNames = parsed.rows.filter((row) => row.extractedSubject === "Гражданско образование");
+  assert.equal(duplicateNames.length, 2);
+  assert.deepEqual(duplicateNames.map((row) => row.sourceRowNumber), [1, 5]);
+
+  const emptySubjects = parsed.rows.filter((row) =>
+    row.currentGrades.length === 0 && row.term1 == null && row.term2 == null && row.yearFinalGrade == null,
+  );
+  assert.equal(emptySubjects.length, 7);
 });

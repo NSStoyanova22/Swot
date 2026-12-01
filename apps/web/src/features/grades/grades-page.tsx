@@ -80,6 +80,28 @@ function parseGradeListText(value: string) {
     .filter((item): item is number => item != null)
 }
 
+type ShkoloPreviewRow = {
+  key: string
+  sourceRowNumber?: number
+  subjectName: string
+  courseId: string
+  matchedCourseName: string
+  matchScore: number
+  term1Final: string
+  term2Final: string
+  yearFinal: string
+  term1Current: string
+  term2Current: string
+}
+
+function shkoloRowHasGrades(row: ShkoloPreviewRow) {
+  return parseGradeListText(row.term1Current).length > 0 ||
+    parseGradeListText(row.term2Current).length > 0 ||
+    parseOptionalNumber(row.term1Final) != null ||
+    parseOptionalNumber(row.term2Final) != null ||
+    parseOptionalNumber(row.yearFinal) != null
+}
+
 function isExcellentTermFinal(scale: GradeScale, value: number) {
   if (scale === 'bulgarian') return value >= 5.75 || Math.abs(value - 6) < 0.001
   if (scale === 'german') return value <= 1.5 || gradeToNormalizedScore(scale, value) >= 90
@@ -181,8 +203,11 @@ export function GradesPage() {
     detectedYear: string | null
     subjectsFound: number
     parsedRows: number
+    gradesFoundCount: number
     currentGradesCount: number
     termGradesFoundCount: number
+    yearGradesFoundCount: number
+    subjectsWithoutGrades: number
     skippedLines: number
     parseWarnings: string[]
     debug?: {
@@ -216,6 +241,7 @@ export function GradesPage() {
   } | null>(null)
   const [shkoloPreviewRows, setShkoloPreviewRows] = useState<Array<{
     key: string
+    sourceRowNumber?: number
     subjectName: string
     courseId: string
     matchedCourseName: string
@@ -250,9 +276,13 @@ export function GradesPage() {
   } | null>(null)
   const [shkoloMoveGradeTargetRowKey, setShkoloMoveGradeTargetRowKey] = useState<string>('')
   const [shkoloSaveConfirmOpen, setShkoloSaveConfirmOpen] = useState(false)
+  const [shkoloCloseConfirmOpen, setShkoloCloseConfirmOpen] = useState(false)
   const [shkoloRemovedRowsCount, setShkoloRemovedRowsCount] = useState(0)
   const [shkoloRemoveRowKey, setShkoloRemoveRowKey] = useState<string | null>(null)
   const [shkoloAlwaysIgnoreSubject, setShkoloAlwaysIgnoreSubject] = useState(false)
+  const [shkoloPreviewFilter, setShkoloPreviewFilter] = useState<'all' | 'needs-review' | 'matched' | 'no-grades'>('all')
+  const [shkoloReviewIndex, setShkoloReviewIndex] = useState(-1)
+  const shkoloRowRefs = useRef<Record<string, HTMLElement | null>>({})
   const [photoPreviewRows, setPhotoPreviewRows] = useState<Array<{
     key: string
     extractedCourseName: string
@@ -1027,14 +1057,26 @@ export function GradesPage() {
           (row.yearFinalGrade == null ? 0 : 1),
         0,
       )
+      const yearGradesFoundCount = result.rows.filter((row) => row.yearFinalGrade != null || row.yearFinal != null).length
+      const gradesFoundCount = currentGradesCount + termGradesFoundCount + yearGradesFoundCount
+      const subjectsWithoutGrades = result.rows.filter((row) =>
+        row.currentGrades.length === 0 &&
+        row.term1 == null &&
+        row.term2 == null &&
+        row.yearFinalGrade == null &&
+        row.yearFinal == null,
+      ).length
 
       setShkoloMeta({
         fileName: result.fileName,
         detectedYear: result.detectedYear,
         subjectsFound: result.rows.length,
         parsedRows: result.rows.length,
+        gradesFoundCount,
         currentGradesCount,
         termGradesFoundCount,
+        yearGradesFoundCount,
+        subjectsWithoutGrades,
         skippedLines: result.skippedLines,
         parseWarnings: result.parseWarnings ?? [],
         debug: result.debug,
@@ -1044,7 +1086,8 @@ export function GradesPage() {
         result.rows.map((row, index) => {
           const match = matches[index]
           return {
-            key: `${index}-${row.extractedSubject}`,
+            key: `${row.sourceRowNumber ?? index}-${index}-${row.extractedSubject}`,
+            sourceRowNumber: row.sourceRowNumber,
             subjectName: row.extractedSubject,
             courseId: match?.matchedCourseId ?? '',
             matchedCourseName: match?.matchedCourseName ?? '',
@@ -1247,6 +1290,19 @@ export function GradesPage() {
           })
         }
       }
+    },
+    onError: (error) => {
+      const details = error instanceof ApiError && typeof error.details === 'object' && error.details !== null
+        ? error.details as { error?: unknown }
+        : null
+      const description = typeof details?.error === 'string'
+        ? details.error
+        : error instanceof ApiError
+          ? `The API returned HTTP ${error.status}. Please try again.`
+          : error instanceof Error
+            ? error.message
+            : 'Could not save parsed grades.'
+      toast({ variant: 'error', title: 'Could not save parsed grades', description })
     },
   })
   const photoExtractMutation = useMutation({
@@ -1574,7 +1630,7 @@ export function GradesPage() {
   const shkoloReadyRowsCount = shkoloPreviewRows.filter((row) => {
     if (!row.courseId) return false
     const selectedTermGrade = parseOptionalNumber(shkoloForm.termGradeSource === 'term1' ? row.term1Final : row.term2Final)
-    if (selectedTermGrade != null) return true
+  if (selectedTermGrade !=  null) return true
     if (shkoloForm.includeCurrentGrades) {
       if (parseGradeListText(row.term1Current).length > 0) return true
       if (parseGradeListText(row.term2Current).length > 0) return true
@@ -1587,6 +1643,34 @@ export function GradesPage() {
     (row) => row.matchScore < SHKOLO_UNMATCHED_THRESHOLD,
   )
   const hasShkoloLowConfidenceRows = shkoloLowConfidenceRows.length > 0
+  const shkoloRowsWithGrades = shkoloPreviewRows.filter(shkoloRowHasGrades)
+  const shkoloNeedsReviewRows = shkoloPreviewRows.filter(
+    (row) => shkoloRowHasGrades(row) && (!row.courseId || row.matchScore < SHKOLO_UNMATCHED_THRESHOLD),
+  )
+  const shkoloMatchedRows = shkoloPreviewRows.filter(
+    (row) => shkoloRowHasGrades(row) && Boolean(row.courseId) && row.matchScore >= SHKOLO_UNMATCHED_THRESHOLD,
+  )
+  const shkoloNoGradeRows = shkoloPreviewRows.filter((row) => !shkoloRowHasGrades(row))
+  const shkoloRowsMissingCourse = shkoloRowsWithGrades.filter((row) => !row.courseId)
+  const shkoloReviewedRowsCount = shkoloMatchedRows.length + shkoloNoGradeRows.length
+  const filteredShkoloRows = shkoloPreviewRows.filter((row) => {
+    if (shkoloPreviewFilter === 'needs-review') return shkoloNeedsReviewRows.some((item) => item.key === row.key)
+    if (shkoloPreviewFilter === 'matched') return shkoloMatchedRows.some((item) => item.key === row.key)
+    if (shkoloPreviewFilter === 'no-grades') return shkoloNoGradeRows.some((item) => item.key === row.key)
+    return true
+  })
+  const scrollToShkoloRow = (rowKey: string) => {
+    shkoloRowRefs.current[rowKey]?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  }
+  const moveShkoloReview = (direction: -1 | 1) => {
+    if (shkoloNeedsReviewRows.length === 0) return
+    const nextIndex = Math.min(
+      shkoloNeedsReviewRows.length - 1,
+      Math.max(0, shkoloReviewIndex + direction),
+    )
+    setShkoloReviewIndex(nextIndex)
+    scrollToShkoloRow(shkoloNeedsReviewRows[nextIndex]?.key ?? '')
+  }
   const shkoloRemoveCandidate = shkoloRemoveRowKey
     ? shkoloPreviewRows.find((row) => row.key === shkoloRemoveRowKey) ?? null
     : null
@@ -2339,13 +2423,27 @@ export function GradesPage() {
         </DialogContent>
       </Dialog>
 
-      <Dialog open={importOpen} onOpenChange={setImportOpen}>
-        <DialogContent>
-          <DialogHeader>
+      <Dialog
+        open={importOpen}
+        onOpenChange={(open) => {
+          if (open) {
+            setImportOpen(true)
+            return
+          }
+          const hasDraft = importMode === 'text'
+            ? importForm.rawText.trim().length > 0
+            : shkoloPreviewRows.length > 0 || Boolean(shkoloForm.file) || Boolean(shkoloMeta)
+          if (hasDraft) setShkoloCloseConfirmOpen(true)
+          else setImportOpen(false)
+        }}
+      >
+        <DialogContent className="flex max-h-[90vh] flex-col overflow-hidden p-0 sm:max-w-[min(96vw,1400px)]">
+          <DialogHeader className="shrink-0 border-b border-border/70 bg-card px-6 py-4 pr-12">
             <DialogTitle>Import grades</DialogTitle>
             <DialogDescription>Choose a source and review before saving.</DialogDescription>
           </DialogHeader>
-          <div className="flex items-center gap-2">
+          <div className="shrink-0 border-b border-border/70 px-6 py-3">
+            <div className="flex flex-wrap items-center gap-2">
             <Button
               type="button"
               variant={importMode === 'text' ? 'default' : 'outline'}
@@ -2360,8 +2458,10 @@ export function GradesPage() {
             >
               Import Shkolo PDF
             </Button>
+            </div>
           </div>
-          <div className="space-y-3">
+          <div className="min-h-0 flex-1 overflow-y-auto px-6 py-4">
+            <div className="space-y-3">
             {importMode === 'text' ? (
               <>
                 <div className="grid gap-3 sm:grid-cols-2">
@@ -2521,14 +2621,17 @@ export function GradesPage() {
                   />
                   Import current grades as individual items
                 </label>
-                <label className="flex items-center gap-2 text-sm">
-                  <input
-                    type="checkbox"
-                    checked={showShkoloDebug}
-                    onChange={(event) => setShowShkoloDebug(event.target.checked)}
-                  />
-                  Show debug
-                </label>
+                <details className="rounded-md border border-border/70 px-3 py-2 text-sm">
+                  <summary className="cursor-pointer font-medium">Advanced</summary>
+                  <label className="mt-3 flex items-center gap-2 text-muted-foreground">
+                    <input
+                      type="checkbox"
+                      checked={showShkoloDebug}
+                      onChange={(event) => setShowShkoloDebug(event.target.checked)}
+                    />
+                    Show parser debug data
+                  </label>
+                </details>
 
                 <Button
                   type="button"
@@ -2545,20 +2648,24 @@ export function GradesPage() {
                       File: <span className="font-medium text-foreground">{shkoloMeta.fileName}</span>
                     </p>
                     <p>
-                      Parsed rows: <span className="font-medium text-foreground">{shkoloMeta.parsedRows}</span>
+                      Subjects: <span className="font-medium text-foreground">{shkoloMeta.subjectsFound}</span>
                       {' · '}
-                      Removed rows: <span className="font-medium text-foreground">{shkoloRemovedRowsCount}</span>
+                      Grades: <span className="font-medium text-foreground">{shkoloMeta.gradesFoundCount}</span>
+                      {' · '}
+                      No grades: <span className="font-medium text-foreground">{shkoloMeta.subjectsWithoutGrades}</span>
                       {' · '}
                       Skipped rows: <span className="font-medium text-foreground">{shkoloMeta.skippedLines}</span>
                       {' · '}
                       Ready to import: <span className="font-medium text-foreground">{shkoloReadyRowsCount}</span>
-                      {' · '}
-                      Subjects found: <span className="font-medium text-foreground">{shkoloMeta.subjectsFound}</span>
                     </p>
                     <p>
                       Current grades: <span className="font-medium text-foreground">{shkoloMeta.currentGradesCount}</span>
                       {' · '}
-                      Term grades: <span className="font-medium text-foreground">{shkoloMeta.termGradesFoundCount}</span>
+                      Term finals: <span className="font-medium text-foreground">{shkoloMeta.termGradesFoundCount}</span>
+                      {' · '}
+                      Year finals: <span className="font-medium text-foreground">{shkoloMeta.yearGradesFoundCount}</span>
+                      {' · '}
+                      Removed: <span className="font-medium text-foreground">{shkoloRemovedRowsCount}</span>
                     </p>
                     {shkoloMeta.parseWarnings.length > 0 ? (
                       <p>
@@ -2662,8 +2769,126 @@ export function GradesPage() {
                 ) : null}
 
                 {shkoloPreviewRows.length > 0 ? (
-                  <div className="max-h-72 overflow-y-auto rounded-lg border border-border/70 bg-background/70 p-2">
-                    <Table>
+                  <section aria-label="Parsed subject review" className="space-y-3 rounded-lg border border-border/70 bg-background/70 p-3">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div>
+                        <p className="text-sm font-semibold">Review subjects</p>
+                        <p className="text-xs text-muted-foreground">
+                          {shkoloReviewedRowsCount} of {shkoloPreviewRows.length} subjects reviewed
+                        </p>
+                      </div>
+                      <div className="flex flex-wrap gap-1" role="group" aria-label="Filter subjects">
+                        {([
+                          ['all', `All ${shkoloPreviewRows.length}`],
+                          ['needs-review', `Needs review ${shkoloNeedsReviewRows.length}`],
+                          ['matched', `Matched ${shkoloMatchedRows.length}`],
+                          ['no-grades', `No grades ${shkoloNoGradeRows.length}`],
+                        ] as const).map(([value, label]) => (
+                          <Button
+                            key={value}
+                            type="button"
+                            size="sm"
+                            variant={shkoloPreviewFilter === value ? 'default' : 'outline'}
+                            onClick={() => setShkoloPreviewFilter(value)}
+                          >
+                            {label}
+                          </Button>
+                        ))}
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2 border-t border-border/60 pt-3">
+                      <span className="text-xs text-muted-foreground">Quick navigation</span>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={shkoloNeedsReviewRows.length === 0}
+                        onClick={() => moveShkoloReview(1)}
+                      >
+                        Next needs review
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={shkoloNeedsReviewRows.length === 0}
+                        onClick={() => moveShkoloReview(-1)}
+                      >
+                        Previous needs review
+                      </Button>
+                    </div>
+                    <div className="space-y-3 md:hidden">
+                      {filteredShkoloRows.map((row) => {
+                        const hasGrades = shkoloRowHasGrades(row)
+                        return (
+                          <article
+                            key={`mobile-${row.key}`}
+                            ref={(element) => { if (element && element.offsetParent !== null) shkoloRowRefs.current[row.key] = element }}
+                            className={cn('space-y-3 rounded-md border p-3', row.matchScore < SHKOLO_UNMATCHED_THRESHOLD ? 'border-amber-500/50 bg-amber-500/5' : 'border-border/70')}
+                          >
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="min-w-0">
+                                <p className="break-words text-sm font-semibold">
+                                  {row.sourceRowNumber ? `${row.sourceRowNumber}. ` : ''}{row.subjectName}
+                                </p>
+                                <p className="mt-1 text-xs text-muted-foreground">
+                                  {hasGrades ? `${Math.round(row.matchScore * 100)}% match` : 'No grades'}
+                                </p>
+                              </div>
+                              {hasGrades && !row.courseId ? <Badge variant="outline" className="shrink-0 border-amber-500/50 text-amber-700 dark:text-amber-300">Needs review</Badge> : null}
+                            </div>
+                            <div className="flex flex-wrap gap-2">
+                              <Button type="button" variant="outline" size="sm" onClick={() => { setShkoloEditingSubjectRowKey(row.key); setShkoloEditingSubjectValue(row.subjectName) }}>
+                                <Pencil className="h-3.5 w-3.5" /> Edit name
+                              </Button>
+                              <Button type="button" variant="outline" size="sm" onClick={() => rematchShkoloRow(row.key, row.subjectName)}>Re-match</Button>
+                              <Button type="button" variant="outline" size="sm" onClick={() => openShkoloCreateCourseDialog(row.key, row.subjectName)}>Create course</Button>
+                            </div>
+                            <label className="block space-y-1 text-xs font-medium">
+                              <span>Matched course</span>
+                              <select
+                                className="flex h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
+                                value={row.courseId}
+                                onChange={(event) => {
+                                  const value = event.target.value
+                                  if (value === '__create_new__') { openShkoloCreateCourseDialog(row.key, row.subjectName); return }
+                                  const selected = courses.find((course) => course.id === value)
+                                  setShkoloPreviewRows((current) => current.map((item) => item.key === row.key ? {
+                                    ...item,
+                                    courseId: value,
+                                    matchedCourseName: selected?.name ?? '',
+                                    matchScore: value ? 1 : 0,
+                                  } : item))
+                                }}
+                              >
+                                <option value="">Match course...</option>
+                                <option value="__create_new__">+ Create new course…</option>
+                                {courses.map((course) => <option key={course.id} value={course.id}>{course.name}</option>)}
+                              </select>
+                            </label>
+                            <div className="grid grid-cols-2 gap-2">
+                              {([
+                                ['T1 current', 'term1Current'], ['T1 final', 'term1Final'],
+                                ['T2 current', 'term2Current'], ['T2 final', 'term2Final'],
+                                ['Year final', 'yearFinal'],
+                              ] as const).map(([label, field]) => (
+                                <label key={field} className="space-y-1 text-xs font-medium">
+                                  <span>{label}</span>
+                                  <Input
+                                    type={field.includes('Current') ? 'text' : 'number'}
+                                    step="0.01"
+                                    value={row[field]}
+                                    onChange={(event) => setShkoloPreviewRows((current) => current.map((item) => item.key === row.key ? { ...item, [field]: event.target.value } : item))}
+                                  />
+                                </label>
+                              ))}
+                            </div>
+                          </article>
+                        )
+                      })}
+                    </div>
+                    <div className="overflow-x-auto rounded-md border border-border/60">
+                    <Table className="hidden min-w-[1180px] md:table">
                       <TableHeader>
                         <TableRow>
                           <TableHead>Subject</TableHead>
@@ -2679,9 +2904,10 @@ export function GradesPage() {
                         </TableRow>
                       </TableHeader>
                       <TableBody>
-                        {shkoloPreviewRows.map((row) => (
+                        {filteredShkoloRows.map((row) => (
                           <TableRow
                             key={row.key}
+                            ref={(element) => { if (element && element.offsetParent !== null) shkoloRowRefs.current[row.key] = element }}
                             className={row.matchScore < SHKOLO_UNMATCHED_THRESHOLD ? 'border-l-2 border-l-amber-500/70 bg-amber-500/5' : undefined}
                           >
                             <TableCell>
@@ -2709,7 +2935,7 @@ export function GradesPage() {
                                   </div>
                                 ) : (
                                   <div className="flex items-center gap-2">
-                                    <p className="text-sm font-medium">{row.subjectName}</p>
+                                    <p className="text-sm font-medium">{row.sourceRowNumber ? `${row.sourceRowNumber}. ` : ''}{row.subjectName}</p>
                                     <Button
                                       type="button"
                                       variant="outline"
@@ -2724,6 +2950,13 @@ export function GradesPage() {
                                     </Button>
                                   </div>
                                 )}
+                                {parseGradeListText(row.term1Current).length === 0 &&
+                                parseGradeListText(row.term2Current).length === 0 &&
+                                parseOptionalNumber(row.term1Final) == null &&
+                                parseOptionalNumber(row.term2Final) == null &&
+                                parseOptionalNumber(row.yearFinal) == null ? (
+                                  <Badge variant="outline" className="text-muted-foreground">No grades</Badge>
+                                ) : null}
                                 <Button type="button" variant="outline" size="sm" onClick={() => rematchShkoloRow(row.key, row.subjectName)}>
                                   Re-match
                                 </Button>
@@ -2982,12 +3215,22 @@ export function GradesPage() {
                         ))}
                       </TableBody>
                     </Table>
-                  </div>
+                    </div>
+                    {shkoloRowsMissingCourse.length > 0 ? (
+                      <p className="text-xs text-destructive">
+                        {shkoloRowsMissingCourse.length} subject{shkoloRowsMissingCourse.length === 1 ? '' : 's'} with grades still need a course before saving.
+                      </p>
+                    ) : null}
+                    {filteredShkoloRows.length === 0 ? (
+                      <p className="py-4 text-center text-sm text-muted-foreground">No subjects match this filter.</p>
+                    ) : null}
+                  </section>
                 ) : null}
               </>
             )}
           </div>
-          <DialogFooter>
+          </div>
+          <DialogFooter className="sticky bottom-0 mt-0 shrink-0 border-t border-border/70 bg-card px-6 py-4">
             {importMode === 'text' ? (
               <Button
                 onClick={() =>
@@ -3009,25 +3252,53 @@ export function GradesPage() {
                 Import all
               </Button>
             ) : (
-              <Button
-                onClick={() => {
-                  if (hasShkoloLowConfidenceRows) {
-                    setShkoloSaveConfirmOpen(true)
-                    return
+              <div className="flex w-full flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <p className="text-xs text-muted-foreground">
+                  Ready: {shkoloReadyRowsCount} · Needs review: {shkoloNeedsReviewRows.length} · No grades: {shkoloNoGradeRows.length} · Total grades: {shkoloMeta?.gradesFoundCount ?? 0}
+                </p>
+                <Button
+                  onClick={() => {
+                    if (hasShkoloLowConfidenceRows) {
+                      setShkoloSaveConfirmOpen(true)
+                      return
+                    }
+                    shkoloImportSaveMutation.mutate()
+                  }}
+                  disabled={
+                    !shkoloMeta ||
+                    shkoloMeta.parsedRows === 0 ||
+                    !canImportShkolo ||
+                    shkoloRowsMissingCourse.length > 0 ||
+                    !shkoloForm.targetTermId ||
+                    shkoloImportSaveMutation.isPending
                   }
-                  shkoloImportSaveMutation.mutate()
-                }}
-                disabled={
-                  !shkoloMeta ||
-                  shkoloMeta.parsedRows === 0 ||
-                  !canImportShkolo ||
-                  !shkoloForm.targetTermId ||
-                  shkoloImportSaveMutation.isPending
-                }
-              >
-                Save parsed grades
-              </Button>
+                >
+                  Save parsed grades
+                </Button>
+              </div>
             )}
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={shkoloCloseConfirmOpen} onOpenChange={setShkoloCloseConfirmOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Leave grade import?</DialogTitle>
+            <DialogDescription>Your parsed preview has unsaved changes. You can leave it open or discard this review.</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setShkoloCloseConfirmOpen(false)}>Keep reviewing</Button>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                setShkoloCloseConfirmOpen(false)
+                setImportOpen(false)
+              }}
+            >
+              Discard review
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

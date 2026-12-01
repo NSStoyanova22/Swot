@@ -24,12 +24,13 @@ test("index-mounted endpoints enforce sessions and isolate preferences, derived 
     assert.deepEqual(await snapshotLegacy(), before, "legacy data/relationships changed in index integration tests");
   });
 
-  const protectedPaths = ["/me", "/achievements", "/streak", "/productivity", "/timer/recommendation", "/distractions/analytics", "/analytics/insights", "/analytics/prediction", "/reports/study.pdf", "/calendar.ics"];
+  const protectedPaths = ["/me", "/achievements", "/streak", "/productivity", "/timer/recommendation", "/distractions/analytics", "/analytics/insights", "/analytics/prediction", "/reports/study.pdf", "/me/calendar-feed", "/calendar.ics"];
   for (const url of protectedPaths) {
     const response = await app.inject({ method: "GET", url });
     assert.equal(response.statusCode, 401, `unauthenticated index endpoint ${url}`);
   }
   assert.equal((await app.inject({ method: "PUT", url: "/me/preferences", payload: {} })).statusCode, 401);
+  assert.equal((await app.inject({ method: "POST", url: "/me/calendar-feed" })).statusCode, 401);
   assert.equal((await app.inject({ method: "GET", url: "/health" })).statusCode, 200);
 
   const courseResponse = await req(tokenA, "POST", "/courses", { name: marker + " export course", userId: b.id });
@@ -38,6 +39,15 @@ test("index-mounted endpoints enforce sessions and isolate preferences, derived 
   const startTime = new Date(Date.now() - 45 * 60_000).toISOString();
   const sessionResponse = await req(tokenA, "POST", "/sessions", { courseId, startTime, endTime: new Date(Date.now() - 10 * 60_000).toISOString(), note: marker + " private session", userId: b.id });
   assert.equal(sessionResponse.statusCode, 200, sessionResponse.body);
+  const sessionId = (sessionResponse.json() as { id: string }).id;
+  const plannedStart = new Date(Date.now() + 60 * 60_000);
+  const plannedEnd = new Date(plannedStart.getTime() + 45 * 60_000);
+  const plannedRows = await prisma.$queryRaw<Array<{ id: bigint }>>`
+    INSERT INTO planned_study_blocks (user_id, course_id, activity_id, start_time, end_time, note)
+    VALUES (${a.id}, ${courseId}, ${null}, ${plannedStart}, ${plannedEnd}, ${marker + " private planned block"})
+    RETURNING id
+  `;
+  const plannedId = plannedRows[0]!.id.toString();
 
   const preferences = {
     settings: { cutoffTime: "22:00", soundsEnabled: false, shortSessionMinutes: 25, longSessionMinutes: 50, breakSessionMinutes: 5, adaptiveEnabled: false },
@@ -67,12 +77,42 @@ test("index-mounted endpoints enforce sessions and isolate preferences, derived 
     assert.ok(!JSON.stringify(responseB.json()).includes(marker), `${url} leaked account A preferences`);
   }
   assert.notDeepEqual((await req(tokenA, "GET", "/productivity")).json(), (await req(tokenB, "GET", "/productivity")).json());
-  const calendarA = await req(tokenA, "GET", "/calendar.ics");
-  const calendarB = await req(tokenB, "GET", "/calendar.ics");
+  assert.equal((await req(tokenA, "GET", "/calendar.ics")).statusCode, 401, "session cookies must not authorize calendar feeds");
+  const generatedA = await req(tokenA, "POST", "/me/calendar-feed");
+  const generatedB = await req(tokenB, "POST", "/me/calendar-feed");
+  assert.equal(generatedA.statusCode, 201, generatedA.body);
+  assert.equal(generatedB.statusCode, 201, generatedB.body);
+  const calendarTokenA = generatedA.json<{ token: string }>().token;
+  const calendarTokenB = generatedB.json<{ token: string }>().token;
+  assert.ok(calendarTokenA.length >= 40);
+  assert.notEqual(calendarTokenA, tokenA, "calendar feed credentials must be distinct from login session tokens");
+  const savedFeedToken = await prisma.calendarFeedToken.findUniqueOrThrow({ where: { userId: a.id } });
+  assert.equal(savedFeedToken.tokenHash, createHash("sha256").update(calendarTokenA).digest("hex"));
+  assert.notEqual(savedFeedToken.tokenHash, calendarTokenA);
+  const calendarA = await app.inject({ method: "GET", url: `/calendar.ics?token=${encodeURIComponent(calendarTokenA)}` });
+  const calendarB = await app.inject({ method: "GET", url: `/calendar.ics?token=${encodeURIComponent(calendarTokenB)}` });
+  const invalidCalendar = await app.inject({ method: "GET", url: "/calendar.ics?token=invalid" });
   assert.equal(calendarA.statusCode, 200);
+  assert.equal(calendarA.headers["content-type"], "text/calendar; charset=utf-8");
   assert.equal(calendarB.statusCode, 200);
+  assert.equal(invalidCalendar.statusCode, 401);
   assert.ok(calendarA.body.includes(marker + " export course"));
+  assert.ok(calendarA.body.includes(marker + " private session"));
+  assert.ok(calendarA.body.includes(marker + " private planned block"));
+  assert.ok(calendarA.body.includes(`UID:session-${sessionId}@swot.calendar`));
+  assert.ok(calendarA.body.includes(`UID:planned-${plannedId}@swot.calendar`));
+  const repeatedCalendarA = await app.inject({ method: "GET", url: `/calendar.ics?token=${encodeURIComponent(calendarTokenA)}` });
+  assert.ok(repeatedCalendarA.body.includes(`UID:session-${sessionId}@swot.calendar`));
+  assert.ok(repeatedCalendarA.body.includes(`UID:planned-${plannedId}@swot.calendar`));
   assert.ok(!calendarB.body.includes(marker));
+  assert.ok(calendarB.body.includes("BEGIN:VCALENDAR"));
+  assert.ok(calendarB.body.includes("END:VCALENDAR"));
+  assert.equal(calendarB.body.includes("BEGIN:VEVENT"), false, "empty calendar must remain a valid empty ICS feed");
+  const regeneratedA = await req(tokenA, "POST", "/me/calendar-feed");
+  assert.equal(regeneratedA.statusCode, 201);
+  const replacementTokenA = regeneratedA.json<{ token: string }>().token;
+  assert.equal((await app.inject({ method: "GET", url: `/calendar.ics?token=${encodeURIComponent(calendarTokenA)}` })).statusCode, 401);
+  assert.equal((await app.inject({ method: "GET", url: `/calendar.ics?token=${encodeURIComponent(replacementTokenA)}` })).statusCode, 200);
   const pdfA = await req(tokenA, "GET", "/reports/study.pdf");
   const pdfB = await req(tokenB, "GET", "/reports/study.pdf");
   assert.equal(pdfA.statusCode, 200);

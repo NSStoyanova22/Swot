@@ -19,6 +19,7 @@ import {
   type GradeRiskSettings,
 } from "./grades.js";
 import { getAnalyticsInsights } from "./insights.js";
+import { buildCalendarFeed, createCalendarFeedToken, hashCalendarFeedToken } from "./calendar-feed.js";
 import { ensurePlannerTables } from "./planner.js";
 import { ensureStudyOrganizationTables } from "./organization.js";
 import { ensurePersonalizationTable, getUiPreferences, normalizeThemePreset, upsertUiPreferences } from "./personalization.js";
@@ -31,7 +32,27 @@ import { ensureStreakTables, getStreakOverview, recomputeAndStoreStreak } from "
 import { ensureAdaptiveTimerTables, getAdaptiveEnabled, getTimerRecommendation, setAdaptiveEnabled } from "./timer-adaptive.js";
 import { ensureLegacyImportTable, getLegacyImportStatus, importLegacyData, LEGACY_USER_ID } from "./legacy-import.js";
 
-const app = Fastify({ logger: true });
+const app = Fastify({
+  logger: {
+    serializers: {
+      req(request) {
+        let url = request.url;
+        if (url?.startsWith("/calendar.ics")) {
+          const parsed = new URL(url, "http://localhost");
+          if (parsed.searchParams.has("token")) parsed.searchParams.set("token", "[redacted]");
+          url = `${parsed.pathname}${parsed.search}`;
+        }
+        return {
+          method: request.method,
+          url,
+          hostname: request.hostname,
+          remoteAddress: request.raw.socket.remoteAddress ?? "",
+          remotePort: request.raw.socket.remotePort ?? 0,
+        };
+      },
+    },
+  },
+});
 
 const corsOrigins = process.env.CORS_ORIGIN?.split(",")
   .map((value) => value.trim())
@@ -70,24 +91,6 @@ await ensureLegacyImportTable();
 
 app.get("/health", async () => ({ ok: true, name: "Swot API" }));
 await app.register(authRoutes, { allowedOrigins: corsOrigins, secureCookies: process.env.NODE_ENV === "production" });
-
-function escapeIcsText(value: string) {
-  return value
-    .replace(/\\/g, "\\\\")
-    .replace(/\n/g, "\\n")
-    .replace(/,/g, "\\,")
-    .replace(/;/g, "\\;");
-}
-
-function toIcsDateUtc(date: Date) {
-  const year = date.getUTCFullYear();
-  const month = String(date.getUTCMonth() + 1).padStart(2, "0");
-  const day = String(date.getUTCDate()).padStart(2, "0");
-  const hours = String(date.getUTCHours()).padStart(2, "0");
-  const minutes = String(date.getUTCMinutes()).padStart(2, "0");
-  const seconds = String(date.getUTCSeconds()).padStart(2, "0");
-  return `${year}${month}${day}T${hours}${minutes}${seconds}Z`;
-}
 
 app.get("/me", async () => {
   const me = await prisma.user.findUnique({
@@ -167,45 +170,99 @@ app.get("/reports/study.pdf", async (_req, reply) => {
     .send(Buffer.from(bytes));
 });
 
-app.get("/calendar.ics", async (_req, reply) => {
-  const sessions = await prisma.studySession.findMany({
+app.get("/me/calendar-feed", async () => {
+  const saved = await prisma.calendarFeedToken.findUnique({
     where: { userId: getCurrentUserId() },
-    include: { course: true, activity: true },
-    orderBy: { startTime: "asc" },
+    select: { id: true },
   });
+  return { configured: Boolean(saved) };
+});
 
-  const nowStamp = toIcsDateUtc(new Date());
+app.post("/me/calendar-feed", async (_req, reply) => {
+  const userId = getCurrentUserId();
+  const token = createCalendarFeedToken();
+  await prisma.calendarFeedToken.upsert({
+    where: { userId },
+    create: { userId, tokenHash: hashCalendarFeedToken(token) },
+    update: { tokenHash: hashCalendarFeedToken(token) },
+  });
+  return reply.code(201).send({ token });
+});
 
-  const lines = [
-    "BEGIN:VCALENDAR",
-    "VERSION:2.0",
-    "PRODID:-//Swot//Study Sessions//EN",
-    "CALSCALE:GREGORIAN",
-    "METHOD:PUBLISH",
-    "X-WR-CALNAME:Swot Study Sessions",
-    ...sessions.flatMap((session) => {
-      const courseName = session.course?.name ?? "Course";
-      const activityName = session.activity?.name ? ` - ${session.activity.name}` : "";
-      const summary = escapeIcsText(`Study: ${courseName}${activityName}`);
-      const description = escapeIcsText(session.note ?? "Study session");
-      return [
-        "BEGIN:VEVENT",
-        `UID:${session.id}@swot.local`,
-        `DTSTAMP:${nowStamp}`,
-        `DTSTART:${toIcsDateUtc(session.startTime)}`,
-        `DTEND:${toIcsDateUtc(session.endTime)}`,
-        `SUMMARY:${summary}`,
-        `DESCRIPTION:${description}`,
-        "END:VEVENT",
-      ];
-    }),
-    "END:VCALENDAR",
-  ];
+app.get("/calendar.ics", async (req, reply) => {
+  const { token } = req.query as { token?: string };
+  if (!token || token.length < 40 || token.length > 128) {
+    return reply.code(401).send({ error: "A valid calendar feed token is required." });
+  }
 
-  reply
+  const feedOwner = await prisma.calendarFeedToken.findUnique({
+    where: { tokenHash: hashCalendarFeedToken(token) },
+    select: { userId: true },
+  });
+  if (!feedOwner) {
+    return reply.code(401).send({ error: "A valid calendar feed token is required." });
+  }
+
+  const userId = feedOwner.userId;
+  const [sessions, plannedBlocks] = await Promise.all([
+    prisma.$queryRaw<Array<{
+      id: string;
+      start_time: Date;
+      end_time: Date;
+      note: string | null;
+      course_name: string | null;
+      activity_name: string | null;
+    }>>`
+      SELECT s.id, s."startTime" AS start_time, s."endTime" AS end_time, s.note,
+             c.name AS course_name, a.name AS activity_name
+      FROM "StudySession" s
+      LEFT JOIN "Course" c ON c.id = s."courseId" AND c."userId" = s."userId"
+      LEFT JOIN "Activity" a ON a.id = s."activityId" AND a."userId" = s."userId" AND a."courseId" = s."courseId"
+      WHERE s."userId" = ${userId}
+      ORDER BY s."startTime" ASC
+    `,
+    prisma.$queryRaw<Array<{
+      id: bigint;
+      start_time: Date;
+      end_time: Date;
+      note: string | null;
+      course_name: string | null;
+      activity_name: string | null;
+    }>>`
+      SELECT b.id, b.start_time, b.end_time, b.note,
+             c.name AS course_name, a.name AS activity_name
+      FROM planned_study_blocks b
+      LEFT JOIN "Course" c ON c.id = b.course_id AND c."userId" = b.user_id
+      LEFT JOIN "Activity" a ON a.id = b.activity_id AND a."userId" = b.user_id AND a."courseId" = b.course_id
+      WHERE b.user_id = ${userId}
+      ORDER BY b.start_time ASC
+    `,
+  ]);
+
+  const events = [
+    ...sessions.map((session) => ({
+      uid: `session-${session.id}@swot.calendar`,
+      startTime: session.start_time,
+      endTime: session.end_time,
+      summary: `Study: ${session.course_name ?? "Course"}${session.activity_name ? ` - ${session.activity_name}` : ""}`,
+      description: session.note,
+      status: "CONFIRMED" as const,
+    })),
+    ...plannedBlocks.map((block) => ({
+      uid: `planned-${block.id.toString()}@swot.calendar`,
+      startTime: block.start_time,
+      endTime: block.end_time,
+      summary: `Planned: ${block.course_name ?? "Study block"}${block.activity_name ? ` - ${block.activity_name}` : ""}`,
+      description: block.note,
+      status: "TENTATIVE" as const,
+    })),
+  ].sort((a, b) => a.startTime.getTime() - b.startTime.getTime());
+
+  return reply
     .header("Content-Type", "text/calendar; charset=utf-8")
     .header("Content-Disposition", 'inline; filename="swot-calendar.ics"')
-    .send(`${lines.join("\r\n")}\r\n`);
+    .header("Cache-Control", "no-store")
+    .send(buildCalendarFeed(events));
 });
 
 app.put("/me/preferences", async (req, reply) => {
