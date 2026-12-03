@@ -39,8 +39,8 @@ The goal is not just to measure study time, but to help students understand how 
 ## Screenshots
 
 <p align="center">
-  <img src="https://github.com/user-attachments/assets/0d3275b5-6425-4d8c-9ed5-72169f33b968" width="40%" alt="Dashboard" />
-  <img src="https://github.com/user-attachments/assets/fee9fa5d-17f4-4268-ba72-25079e3e9fba" width="40%" alt="Planner" />
+  <img src="images/screenshot2.png" alt="Screenshot 2" width="45%" />
+  <img src="images/screeenshot1.png" alt="Screenshot 1" width="45%" />
 </p>
 
 ## 💻 Tech Stack
