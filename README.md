@@ -1,4 +1,4 @@
-# SWOT: An analytics-driven study planner and productivity tracker
+# 📑SWOT: An analytics-driven study planner and productivity tracker📑
 
 [![Monorepo](https://img.shields.io/badge/Monorepo-pnpm-0f766e?style=for-the-badge)](https://pnpm.io/)
 [![Frontend](https://img.shields.io/badge/Web-React%20%2B%20TypeScript-2563eb?style=for-the-badge)](https://react.dev/)
@@ -12,7 +12,7 @@
 #### SWOT is a study planner built to do more than count hours. It tracks sessions, grades, tasks, and focus habits so students can see how they study, where they struggle, and what to do next.
 
 
-## What makes SWOT different?
+## ✨ What makes SWOT different?
 
 Unlike a traditional Pomodoro timer, SWOT combines:
 
@@ -25,7 +25,7 @@ Unlike a traditional Pomodoro timer, SWOT combines:
 
 The goal is not just to measure study time, but to help students understand how they study and where they can improve.
 
-## Key Features
+## 🔐Key Features
 
 * **Productivity analytics** with streaks, summaries, and focus trends.
 * **Academic risk detection** based on grade patterns and course performance.
@@ -43,7 +43,7 @@ The goal is not just to measure study time, but to help students understand how 
   <img src="https://github.com/user-attachments/assets/fee9fa5d-17f4-4268-ba72-25079e3e9fba" width="40%" alt="Planner" />
 </p>
 
-## Tech Stack
+## 💻 Tech Stack
 
 ### Frontend
 
@@ -155,20 +155,28 @@ Swot/
 
 ## Contributing
 
-I built this for myself, but I’d love for it to help others too. If you have an idea for a new insight or a better way to track sessions, feel free to fork and submit a PR.
+We built this for ourselves, but we’d love for it to help others too. If you have an idea for a new insight or a better way to track sessions, feel free to fork and submit a PR.
 
-## About Me
 
-I’m a student developer who believes tools for growth should be accessible and data-driven. I built SWOT to bridge the gap between simple timers and more complete academic planning.
+## 📂 Project Documents
+### Code & Team Documentation
+[ 📄Documentation](https://codingburgas-my.sharepoint.com/:w:/g/personal/nnlibchev22_codingburgas_bg/IQC-RghCebx5RoTawQYAwT-oAQKM0AXXM7maywFs9vEb08c?wdExp=TEAMS-TREATMENT&web=1)
+### Presenting
+[✏Presentation](https://codingburgas-my.sharepoint.com/:p:/r/personal/nsstoyanova22_codingburgas_bg/_layouts/15/Doc.aspx?sourcedoc=%7B28438E49-9B77-4C7F-BDE2-CAFE3BF41367%7D&file=Presentation%206.pptx&action=editNew&mobileredirect=true&wdOrigin=OFFICECOM-WEB.APPGALLERY%2CAPPHOME-WEB.BANNER.NEWBLANK&wdPreviousSession=907ffca2-577c-47ce-80f0-f08f1250db08&wdPreviousSessionSrc=AppHomeWeb&ct=1764010127757)
 
-* **GitHub**: [NSStoyanova22](https://github.com/NSStoyanova22)
-* **LinkedIn**: [Nikol Stoyanova](https://www.linkedin.com/in/nikol-stoyanova-077b912b2/)
+
+## 👥 About Us
+
+We are two student developers who believes tools for growth should be accessible and data-driven. We built SWOT to bridge the gap between simple timers and more complete academic planning.
+
+* **GitHub**: [NSStoyanova22](https://github.com/NSStoyanova22)  [NNLibchev22](https://github.com/NNLibchev22) 
+* **LinkedIn**: [Nikol Stoyanova](https://www.linkedin.com/in/nikol-stoyanova-077b912b2/) 
 
 ## License
 
 This project is licensed under the **MIT License**.
 
-Copyright (c) 2026 [Nikol Stoyanova]
+Copyright (c) 2026 [Nikol Stoyanova, Nedyalko Libchev]
 
 Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
 
