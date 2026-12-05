@@ -9,5 +9,9 @@
   },
   "devDependencies": {
     "concurrently": "^9.0.0"
+  },
+  "dependencies": {
+    "codex": "^0.2.3",
+    "pnpm": "^12.26.0"
   }
 }

@@ -42,6 +42,137 @@ import { useTheme } from '@/hooks/use-theme'
 import { normalizeTheme } from '@/theme/applyTheme'
 import { cn } from '@/lib/utils'
 
+const bgText: Record<string, string> = {
+  Dashboard: '\u0422\u0430\u0431\u043b\u043e', Timer: '\u0422\u0430\u0439\u043c\u0435\u0440',
+  Sessions: '\u0421\u0435\u0441\u0438\u0438', Courses: '\u041a\u0443\u0440\u0441\u043e\u0432\u0435',
+  Grades: '\u041e\u0446\u0435\u043d\u043a\u0438', Calendar: '\u041a\u0430\u043b\u0435\u043d\u0434\u0430\u0440',
+  Insights: '\u0410\u043d\u0430\u043b\u0438\u0437\u0438', Achievements: '\u041f\u043e\u0441\u0442\u0438\u0436\u0435\u043d\u0438\u044f',
+  Settings: '\u041d\u0430\u0441\u0442\u0440\u043e\u0439\u043a\u0438', 'Sign out': '\u0418\u0437\u0445\u043e\u0434',
+  'Start Timer': '\u0421\u0442\u0430\u0440\u0442\u0438\u0440\u0430\u0439 \u0442\u0430\u0439\u043c\u0435\u0440\u0430',
+  'Start timer': '\u0421\u0442\u0430\u0440\u0442\u0438\u0440\u0430\u0439 \u0442\u0430\u0439\u043c\u0435\u0440\u0430',
+  'Log session': '\u0417\u0430\u043f\u0438\u0448\u0438 \u0441\u0435\u0441\u0438\u044f',
+  'Navigate pages': '\u041d\u0430\u0432\u0438\u0433\u0430\u0446\u0438\u044f \u043c\u0435\u0436\u0434\u0443 \u0441\u0442\u0440\u0430\u043d\u0438\u0446\u0438\u0442\u0435',
+  'Show this guide': '\u041f\u043e\u043a\u0430\u0436\u0438 \u0442\u043e\u0432\u0430 \u0440\u044a\u043a\u043e\u0432\u043e\u0434\u0441\u0442\u0432\u043e',
+  'Keyboard Shortcuts': '\u041a\u043b\u0430\u0432\u0438\u0448\u043d\u0438 \u043a\u043e\u043c\u0431\u0438\u043d\u0430\u0446\u0438\u0438',
+  'Use shortcuts to move faster across the app.': '\u0418\u0437\u043f\u043e\u043b\u0437\u0432\u0430\u0439\u0442\u0435 \u043a\u043e\u043c\u0431\u0438\u043d\u0430\u0446\u0438\u0438\u0442\u0435, \u0437\u0430 \u0434\u0430 \u0441\u0435 \u043f\u0440\u0438\u0434\u0432\u0438\u0436\u0432\u0430\u0442\u0435 \u043f\u043e-\u0431\u044a\u0440\u0437\u043e.',
+  English: '\u0410\u043d\u0433\u043b\u0438\u0439\u0441\u043a\u0438', Bulgarian: '\u0411\u044a\u043b\u0433\u0430\u0440\u0441\u043a\u0438',
+  Close: '\u0417\u0430\u0442\u0432\u043e\u0440\u0438', Retry: '\u041e\u043f\u0438\u0442\u0430\u0439 \u043e\u0442\u043d\u043e\u0432\u043e',
+  Course: '\u041a\u0443\u0440\u0441', Activity: '\u0414\u0435\u0439\u043d\u043e\u0441\u0442', Start: '\u041d\u0430\u0447\u0430\u043b\u043e', End: '\u041a\u0440\u0430\u0439',
+  Subject: '\u041f\u0440\u0435\u0434\u043c\u0435\u0442', Grade: '\u041e\u0446\u0435\u043d\u043a\u0430', Average: '\u0421\u0440\u0435\u0434\u0435\u043d \u0443\u0441\u043f\u0435\u0445',
+  Category: '\u041a\u0430\u0442\u0435\u0433\u043e\u0440\u0438\u044f', Scale: '\u0421\u043a\u0430\u043b\u0430', Weight: '\u0422\u0435\u0436\u0435\u0441\u0442',
+  Date: '\u0414\u0430\u0442\u0430', Notes: '\u0411\u0435\u043b\u0435\u0436\u043a\u0438', Actions: '\u0414\u0435\u0439\u0441\u0442\u0432\u0438\u044f',
+  Cancel: '\u041e\u0442\u043a\u0430\u0437', Save: '\u0417\u0430\u043f\u0430\u0437\u0438', Delete: '\u0418\u0437\u0442\u0440\u0438\u0439', Edit: '\u0420\u0435\u0434\u0430\u043a\u0442\u0438\u0440\u0430\u0439',
+  Add: '\u0414\u043e\u0431\u0430\u0432\u0438', Create: '\u0421\u044a\u0437\u0434\u0430\u0439', Import: '\u0418\u043c\u043f\u043e\u0440\u0442\u0438\u0440\u0430\u0439', Export: '\u0415\u043a\u0441\u043f\u043e\u0440\u0442\u0438\u0440\u0430\u0439',
+  Search: '\u0422\u044a\u0440\u0441\u0438', Filter: '\u0424\u0438\u043b\u0442\u044a\u0440', Loading: '\u0417\u0430\u0440\u0435\u0436\u0434\u0430\u043d\u0435', Error: '\u0413\u0440\u0435\u0448\u043a\u0430', Success: '\u0423\u0441\u043f\u0435\u0445',
+  Today: '\u0414\u043d\u0435\u0441', Week: '\u0421\u0435\u0434\u043c\u0438\u0446\u0430', Month: '\u041c\u0435\u0441\u0435\u0446', Year: '\u0413\u043e\u0434\u0438\u043d\u0430',
+  Focus: '\u0424\u043e\u043a\u0443\u0441', Session: '\u0421\u0435\u0441\u0438\u044f',
+  'Study Heatmap': '\u0422\u043e\u043f\u043b\u0438\u043d\u043d\u0430 \u043a\u0430\u0440\u0442\u0430 \u043d\u0430 \u0443\u0447\u0435\u043d\u0435\u0442\u043e',
+  'Study overview': '\u041f\u0440\u0435\u0433\u043b\u0435\u0434 \u043d\u0430 \u0443\u0447\u0435\u043d\u0435\u0442\u043e',
+  'No study data yet.': '\u0412\u0441\u0435 \u043e\u0449\u0435 \u043d\u044f\u043c\u0430 \u0434\u0430\u043d\u043d\u0438 \u0437\u0430 \u0443\u0447\u0435\u043d\u0435.',
+  'All courses': '\u0412\u0441\u0438\u0447\u043a\u0438 \u043a\u0443\u0440\u0441\u043e\u0432\u0435',
+  'Focus timer': '\u0422\u0430\u0439\u043c\u0435\u0440 \u0437\u0430 \u0444\u043e\u043a\u0443\u0441',
+  'Did you finish the task?': '\u041f\u0440\u0438\u043a\u043b\u044e\u0447\u0438\u0445\u0442\u0435 \u043b\u0438 \u0437\u0430\u0434\u0430\u0447\u0430\u0442\u0430?',
+  'No activity': '\u041d\u044f\u043c\u0430 \u0434\u0435\u0439\u043d\u043e\u0441\u0442', 'Working on': '\u0420\u0430\u0431\u043e\u0442\u0438\u0442\u0435 \u043f\u043e',
+  'What did you work on? Supports Markdown.': '\u041f\u043e \u043a\u0430\u043a\u0432\u043e \u0440\u0430\u0431\u043e\u0442\u0438\u0445\u0442\u0435? \u041f\u043e\u0434\u0434\u044a\u0440\u0436\u0430 Markdown.',
+  'Manual session': '\u0420\u044a\u0447\u043d\u0430 \u0441\u0435\u0441\u0438\u044f',
+  'Track open-ended study time and save when you finish.': '\u0421\u043b\u0435\u0434\u0435\u0442\u0435 \u0432\u0440\u0435\u043c\u0435\u0442\u043e \u0437\u0430 \u0443\u0447\u0435\u043d\u0435 \u0438 \u0437\u0430\u043f\u0430\u0437\u0435\u0442\u0435 \u0441\u0435\u0441\u0438\u044f\u0442\u0430, \u043a\u043e\u0433\u0430\u0442\u043e \u043f\u0440\u0438\u043a\u043b\u044e\u0447\u0438\u0442\u0435.',
+  'Why this recommendation?': '\u0417\u0430\u0449\u043e \u0442\u0430\u0437\u0438 \u043f\u0440\u0435\u043f\u043e\u0440\u044a\u043a\u0430?', Explanation: '\u041e\u0431\u044f\u0441\u043d\u0435\u043d\u0438\u0435',
+  'Study sessions': '\u0423\u0447\u0435\u0431\u043d\u0438 \u0441\u0435\u0441\u0438\u0438', 'Planned blocks': '\u041f\u043b\u0430\u043d\u0438\u0440\u0430\u043d\u0438 \u0431\u043b\u043e\u043a\u043e\u0432\u0435',
+  'Plan block': '\u041f\u043b\u0430\u043d\u0438\u0440\u0430\u0439 \u0431\u043b\u043e\u043a', 'Nothing planned for this day.': '\u041d\u044f\u043c\u0430 \u043f\u043b\u0430\u043d\u043e\u0432\u0435 \u0437\u0430 \u0442\u043e\u0437\u0438 \u0434\u0435\u043d.',
+  'No sessions logged on this day.': '\u041d\u044f\u043c\u0430 \u0437\u0430\u043f\u0438\u0441\u0430\u043d\u0438 \u0441\u0435\u0441\u0438\u0438 \u0437\u0430 \u0442\u043e\u0437\u0438 \u0434\u0435\u043d.',
+  'Tasks for this day': '\u0417\u0430\u0434\u0430\u0447\u0438 \u0437\u0430 \u0442\u043e\u0437\u0438 \u0434\u0435\u043d', Reminders: '\u041d\u0430\u043f\u043e\u043c\u043d\u044f\u043d\u0438\u044f',
+  Tasks: '\u0417\u0430\u0434\u0430\u0447\u0438', 'Add task': '\u0414\u043e\u0431\u0430\u0432\u0438 \u0437\u0430\u0434\u0430\u0447\u0430',
+  'No tasks in this month.': '\u041d\u044f\u043c\u0430 \u0437\u0430\u0434\u0430\u0447\u0438 \u0437\u0430 \u0442\u043e\u0437\u0438 \u043c\u0435\u0441\u0435\u0446.',
+  'Schedule template': '\u0428\u0430\u0431\u043b\u043e\u043d \u0437\u0430 \u0433\u0440\u0430\u0444\u0438\u043a', 'Add template': '\u0414\u043e\u0431\u0430\u0432\u0438 \u0448\u0430\u0431\u043b\u043e\u043d',
+  'Due date': '\u041a\u0440\u0430\u0435\u043d \u0441\u0440\u043e\u043a', Priority: '\u041f\u0440\u0438\u043e\u0440\u0438\u0442\u0435\u0442',
+  'Create task': '\u0421\u044a\u0437\u0434\u0430\u0439 \u0437\u0430\u0434\u0430\u0447\u0430', 'Save template': '\u0417\u0430\u043f\u0430\u0437\u0438 \u0448\u0430\u0431\u043b\u043e\u043d\u0430',
+  'Term Gradebook': '\u0414\u043d\u0435\u0432\u043d\u0438\u043a \u0437\u0430 \u0441\u0440\u043e\u043a\u0430', 'Overall average': '\u041e\u0431\u0449 \u0441\u0440\u0435\u0434\u0435\u043d \u0443\u0441\u043f\u0435\u0445',
+  'Previous term': '\u041f\u0440\u0435\u0434\u0438\u0448\u0435\u043d \u0441\u0440\u043e\u043a', 'No comparison available': '\u041d\u044f\u043c\u0430 \u043d\u0430\u043b\u0438\u0447\u043d\u043e \u0441\u0440\u0430\u0432\u043d\u0435\u043d\u0438\u0435',
+  'Best courses': '\u041d\u0430\u0439-\u0434\u043e\u0431\u0440\u0438 \u043a\u0443\u0440\u0441\u043e\u0432\u0435', 'Worst courses': '\u041d\u0430\u0439-\u0441\u043b\u0430\u0431\u0438 \u043a\u0443\u0440\u0441\u043e\u0432\u0435',
+  'Selected course': '\u0418\u0437\u0431\u0440\u0430\u043d \u043a\u0443\u0440\u0441', 'Select course': '\u0418\u0437\u0431\u0435\u0440\u0438 \u043a\u0443\u0440\u0441',
+  'Course average': '\u0421\u0440\u0435\u0434\u043d\u0430 \u043e\u0446\u0435\u043d\u043a\u0430 \u0437\u0430 \u043a\u0443\u0440\u0441\u0430', 'Recent trend': '\u041f\u043e\u0441\u043b\u0435\u0434\u043d\u0430 \u0442\u0435\u043d\u0434\u0435\u043d\u0446\u0438\u044f',
+  'No course selected': '\u041d\u044f\u043c\u0430 \u0438\u0437\u0431\u0440\u0430\u043d \u043a\u0443\u0440\u0441', 'Needs Attention': '\u0418\u0437\u0438\u0441\u043a\u0432\u0430 \u0432\u043d\u0438\u043c\u0430\u043d\u0438\u0435',
+  'Add Term': '\u0414\u043e\u0431\u0430\u0432\u0438 \u0441\u0440\u043e\u043a', 'School year': '\u0423\u0447\u0435\u0431\u043d\u0430 \u0433\u043e\u0434\u0438\u043d\u0430',
+  'Add Grade': '\u0414\u043e\u0431\u0430\u0432\u0438 \u043e\u0446\u0435\u043d\u043a\u0430', 'Import grades': '\u0418\u043c\u043f\u043e\u0440\u0442\u0438\u0440\u0430\u0439 \u043e\u0446\u0435\u043d\u043a\u0438',
+  'Paste text': '\u041f\u043e\u0441\u0442\u0430\u0432\u0438 \u0442\u0435\u043a\u0441\u0442', Preview: '\u041f\u0440\u0435\u0433\u043b\u0435\u0434', Status: '\u0421\u044a\u0441\u0442\u043e\u044f\u043d\u0438\u0435',
+  'Download PDF': '\u0418\u0437\u0442\u0435\u0433\u043b\u0438 PDF', 'Study report': '\u041e\u0442\u0447\u0435\u0442 \u0437\u0430 \u0443\u0447\u0435\u043d\u0435\u0442\u043e',
+  'Current average:': '\u0422\u0435\u043a\u0443\u0449 \u0441\u0440\u0435\u0434\u0435\u043d \u0443\u0441\u043f\u0435\u0445:', 'Resulting average:': '\u041d\u043e\u0432 \u0441\u0440\u0435\u0434\u0435\u043d \u0443\u0441\u043f\u0435\u0445:',
+
+  // Remaining interface labels translated without changing component behavior.
+  Name: '\u0418\u043c\u0435', Email: '\u0418\u043c\u0435\u0439\u043b', Password: '\u041f\u0430\u0440\u043e\u043b\u0430',
+  'Welcome back': '\u0414\u043e\u0431\u0440\u0435 \u0434\u043e\u0448\u043b\u0438', 'Create your account': '\u0421\u044a\u0437\u0434\u0430\u0439\u0442\u0435 \u0430\u043a\u0430\u0443\u043d\u0442',
+  'Please wait…': '\u041c\u043e\u043b\u044f, \u0438\u0437\u0447\u0430\u043a\u0430\u0439\u0442\u0435\u2026', 'Sign in': '\u0412\u0445\u043e\u0434', 'Create account': '\u0421\u044a\u0437\u0434\u0430\u0439 \u0430\u043a\u0430\u0443\u043d\u0442',
+  'Log Past Session': '\u0414\u043e\u0431\u0430\u0432\u0438 \u043c\u0438\u043d\u0430\u043b\u0430 \u0441\u0435\u0441\u0438\u044f', 'Break minutes': '\u041c\u0438\u043d\u0443\u0442\u0438 \u043f\u043e\u0447\u0438\u0432\u043a\u0430',
+  'No sessions logged yet': '\u0412\u0441\u0435 \u043e\u0449\u0435 \u043d\u044f\u043c\u0430 \u0437\u0430\u043f\u0438\u0441\u0430\u043d\u0438 \u0441\u0435\u0441\u0438\u0438', 'Log Distraction': '\u0417\u0430\u043f\u0438\u0448\u0438 \u043e\u0442\u0432\u043b\u0438\u0447\u0430\u043d\u0435',
+  'Minutes lost': '\u0418\u0437\u0433\u0443\u0431\u0435\u043d\u0438 \u043c\u0438\u043d\u0443\u0442\u0438', 'Recent distractions': '\u0421\u043a\u043e\u0440\u043e\u0448\u043d\u0438 \u043e\u0442\u0432\u043b\u0438\u0447\u0430\u043d\u0438\u044f',
+  'No distractions logged yet for this session.': '\u041d\u044f\u043c\u0430 \u0437\u0430\u043f\u0438\u0441\u0430\u043d\u0438 \u043e\u0442\u0432\u043b\u0438\u0447\u0430\u043d\u0438\u044f \u0437\u0430 \u0442\u0430\u0437\u0438 \u0441\u0435\u0441\u0438\u044f.',
+  'Track date, time window, duration, and context for each study block.': '\u0421\u043b\u0435\u0434\u0438 \u0434\u0430\u0442\u0430\u0442\u0430, \u0432\u0440\u0435\u043c\u0435\u0432\u0438\u044f \u0438\u043d\u0442\u0435\u0440\u0432\u0430\u043b, \u043f\u0440\u043e\u0434\u044a\u043b\u0436\u0438\u0442\u0435\u043b\u043d\u043e\u0441\u0442\u0442\u0430 \u0438 \u043a\u043e\u043d\u0442\u0435\u043a\u0441\u0442\u0430 \u043d\u0430 \u0432\u0441\u0435\u043a\u0438 \u0443\u0447\u0435\u0431\u0435\u043d \u0431\u043b\u043e\u043a.',
+  'Focus sounds': '\u0417\u0432\u0443\u0446\u0438 \u0437\u0430 \u0444\u043e\u043a\u0443\u0441', Volume: '\u0417\u0432\u0443\u043a', Playing: '\u0412\u044a\u0437\u043f\u0440\u043e\u0438\u0437\u0432\u0435\u0436\u0434\u0430\u043d\u0435', Paused: '\u041f\u0430\u0443\u0437\u0430',
+  'White noise': '\u0411\u044f\u043b \u0448\u0443\u043c', Rain: '\u0414\u044a\u0436\u0434', 'Cafe ambience': '\u0410\u0442\u043c\u043e\u0441\u0444\u0435\u0440\u0430 \u043d\u0430 \u043a\u0430\u0444\u0435', 'Brown noise': '\u041a\u0430\u0444\u044f\u0432 \u0448\u0443\u043c',
+  'Plan study blocks and review your sessions by day.': '\u041f\u043b\u0430\u043d\u0438\u0440\u0430\u0439 \u0443\u0447\u0435\u0431\u043d\u0438 \u0431\u043b\u043e\u043a\u043e\u0432\u0435 \u0438 \u043f\u0440\u0435\u0433\u043b\u0435\u0436\u0434\u0430\u0439 \u0441\u0435\u0441\u0438\u0438\u0442\u0435 \u043f\u043e \u0434\u0435\u043d.',
+  'Previous month': '\u041f\u0440\u0435\u0434\u0438\u0448\u0435\u043d \u043c\u0435\u0441\u0435\u0446', 'Next month': '\u0421\u043b\u0435\u0434\u0432\u0430\u0449 \u043c\u0435\u0441\u0435\u0446',
+  'Actual sessions': '\u0418\u0437\u043c\u0438\u043d\u0430\u043b\u0438 \u0441\u0435\u0441\u0438\u0438', 'View in Sessions': '\u0412\u0438\u0436 \u0432 \u0441\u0435\u0441\u0438\u0438',
+  'No reminders yet.': '\u0412\u0441\u0435 \u043e\u0449\u0435 \u043d\u044f\u043c\u0430 \u043d\u0430\u043f\u043e\u043c\u043d\u044f\u043d\u0438\u044f.', 'Rename': '\u041f\u0440\u0435\u0438\u043c\u0435\u043d\u0443\u0432\u0430\u0439', Complete: '\u0417\u0430\u0432\u044a\u0440\u0448\u0438', Reopen: '\u041e\u0442\u0432\u043e\u0440\u0438 \u043e\u0442\u043d\u043e\u0432\u043e',
+  'Task title': '\u0417\u0430\u0433\u043b\u0430\u0432\u0438\u0435 \u043d\u0430 \u0437\u0430\u0434\u0430\u0447\u0430\u0442\u0430', 'No due date': '\u041d\u044f\u043c\u0430 \u043a\u0440\u0430\u0435\u043d \u0441\u0440\u043e\u043a',
+  'Set a recurring weekly block for your routine.': '\u0417\u0430\u0434\u0430\u0439 \u043f\u043e\u0432\u0442\u0430\u0440\u044f\u0449 \u0441\u0435 \u0435\u0436\u0435\u0441\u0435\u0434\u043c\u0438\u0447\u0435\u043d \u0431\u043b\u043e\u043a \u0437\u0430 \u0442\u0432\u043e\u044f\u0442\u0430 \u0440\u0443\u0442\u0438\u043d\u0430.',
+  'Planned blocks are separate from completed study sessions.': '\u041f\u043b\u0430\u043d\u0438\u0440\u0430\u043d\u0438\u0442\u0435 \u0431\u043b\u043e\u043a\u043e\u0432\u0435 \u0441\u0430 \u043e\u0442\u0434\u0435\u043b\u043d\u0438 \u043e\u0442 \u0437\u0430\u0432\u044a\u0440\u0448\u0435\u043d\u0438\u0442\u0435 \u0443\u0447\u0435\u0431\u043d\u0438 \u0441\u0435\u0441\u0438\u0438.',
+  'Loading sessions...': '\u0417\u0430\u0440\u0435\u0436\u0434\u0430\u043d\u0435 \u043d\u0430 \u0441\u0435\u0441\u0438\u0438\u2026', 'Loading courses...': '\u0417\u0430\u0440\u0435\u0436\u0434\u0430\u043d\u0435 \u043d\u0430 \u043a\u0443\u0440\u0441\u043e\u0432\u0435\u2026',
+  'No course': '\u041d\u044f\u043c\u0430 \u043a\u0443\u0440\u0441', 'No category': '\u041d\u044f\u043c\u0430 \u043a\u0430\u0442\u0435\u0433\u043e\u0440\u0438\u044f',
+  'Select category': '\u0418\u0437\u0431\u0435\u0440\u0438 \u043a\u0430\u0442\u0435\u0433\u043e\u0440\u0438\u044f', 'Select target subject...': '\u0418\u0437\u0431\u0435\u0440\u0438 \u0446\u0435\u043b\u0435\u0432\u0438 \u043f\u0440\u0435\u0434\u043c\u0435\u0442\u2026',
+  'All subjects': '\u0412\u0441\u0438\u0447\u043a\u0438 \u043f\u0440\u0435\u0434\u043c\u0435\u0442\u0438', 'Needs attention': '\u0418\u0437\u0438\u0441\u043a\u0432\u0430 \u0432\u043d\u0438\u043c\u0430\u043d\u0438\u0435', 'Has term grade': '\u0418\u043c\u0430 \u0441\u0440\u043e\u0447\u043d\u0430 \u043e\u0446\u0435\u043d\u043a\u0430',
+  'Sort: Attention': '\u0421\u043e\u0440\u0442\u0438\u0440\u0430\u0439: \u0432\u043d\u0438\u043c\u0430\u043d\u0438\u0435', 'Sort: Name': '\u0421\u043e\u0440\u0442\u0438\u0440\u0430\u0439: \u0438\u043c\u0435', 'Sort: Average': '\u0421\u043e\u0440\u0442\u0438\u0440\u0430\u0439: \u0441\u0440\u0435\u0434\u0435\u043d \u0443\u0441\u043f\u0435\u0445', 'Sort: Last grade': '\u0421\u043e\u0440\u0442\u0438\u0440\u0430\u0439: \u043f\u043e\u0441\u043b\u0435\u0434\u043d\u0430 \u043e\u0446\u0435\u043d\u043a\u0430',
+  'Delete course grades?': '\u0418\u0437\u0442\u0440\u0438\u0439 \u043e\u0446\u0435\u043d\u043a\u0438\u0442\u0435 \u0437\u0430 \u0442\u043e\u0437\u0438 \u043a\u0443\u0440\u0441?', 'Edit grade': '\u0420\u0435\u0434\u0430\u043a\u0442\u0438\u0440\u0430\u0439 \u043e\u0446\u0435\u043d\u043a\u0430', 'Term grade': '\u0421\u0440\u043e\u0447\u043d\u0430 \u043e\u0446\u0435\u043d\u043a\u0430',
+  'Add grade': '\u0414\u043e\u0431\u0430\u0432\u0438 \u043e\u0446\u0435\u043d\u043a\u0430', 'Current grades': '\u0422\u0435\u043a\u0443\u0449\u0438 \u043e\u0446\u0435\u043d\u043a\u0438', 'What-if Grade Calculator': '\u041a\u0430\u043b\u043a\u0443\u043b\u0430\u0442\u043e\u0440 \u201e\u0410\u043a\u043e \u2026\u201c',
+  'No grades recorded for this course yet.': '\u0412\u0441\u0435 \u043e\u0449\u0435 \u043d\u044f\u043c\u0430 \u0432\u044a\u0432\u0435\u0434\u0435\u043d\u0438 \u043e\u0446\u0435\u043d\u043a\u0438 \u0437\u0430 \u0442\u043e\u0437\u0438 \u043a\u0443\u0440\u0441.',
+
+  'Today Minutes': '\u041c\u0438\u043d\u0443\u0442\u0438 \u0434\u043d\u0435\u0441', 'Target:': '\u0426\u0435\u043b:','of daily target': '\u043e\u0442 \u0434\u043d\u0435\u0432\u043d\u0430\u0442\u0430 \u0446\u0435\u043b',
+  'Week Minutes': '\u041c\u0438\u043d\u0443\u0442\u0438 \u0437\u0430 \u0441\u0435\u0434\u043c\u0438\u0446\u0430\u0442\u0430', 'Monday to today': '\u041e\u0442 \u043f\u043e\u043d\u0435\u0434\u0435\u043b\u043d\u0438\u043a \u0434\u043e \u0434\u043d\u0435\u0441',
+  'Month Minutes': '\u041c\u0438\u043d\u0443\u0442\u0438 \u0437\u0430 \u043c\u0435\u0441\u0435\u0446\u0430', 'Current month total': '\u041e\u0431\u0449\u043e \u0437\u0430 \u0442\u0435\u043a\u0443\u0449\u0438\u044f \u043c\u0435\u0441\u0435\u0446',
+  Productivity: '\u041f\u0440\u043e\u0434\u0443\u043a\u0442\u0438\u0432\u043d\u043e\u0441\u0442', Weekly: '\u0421\u0435\u0434\u043c\u0438\u0447\u043d\u043e', 'avg:': '\u0441\u0440\u0435\u0434\u043d\u043e:',
+  'Productivity score updates from your sessions.': '\u041e\u0446\u0435\u043d\u043a\u0430\u0442\u0430 \u0437\u0430 \u043f\u0440\u043e\u0434\u0443\u043a\u0442\u0438\u0432\u043d\u043e\u0441\u0442 \u0441\u0435 \u0430\u043a\u0442\u0443\u0430\u043b\u0438\u0437\u0438\u0440\u0430 \u0441\u043f\u043e\u0440\u0435\u0434 \u0442\u0432\u043e\u0438\u0442\u0435 \u0441\u0435\u0441\u0438\u0438.',
+  'Tomorrow Prediction': '\u041f\u0440\u043e\u0433\u043d\u043e\u0437\u0430 \u0437\u0430 \u0443\u0442\u0440\u0435', 'Study probability:': '\u0412\u0435\u0440\u043e\u044f\u0442\u043d\u043e\u0441\u0442 \u0437\u0430 \u0443\u0447\u0435\u043d\u0435:',
+  Confidence: '\u0423\u0432\u0435\u0440\u0435\u043d\u043e\u0441\u0442', 'Prediction adapts as your study pattern evolves.': '\u041f\u0440\u043e\u0433\u043d\u043e\u0437\u0430\u0442\u0430 \u0441\u0435 \u0430\u0434\u0430\u043f\u0442\u0438\u0440\u0430 \u0441 \u0440\u0430\u0437\u0432\u0438\u0442\u0438\u0435\u0442\u043e \u043d\u0430 \u0442\u0432\u043e\u044f\u0442\u0430 \u043c\u0430\u043d\u0435\u0440\u0430 \u043d\u0430 \u0443\u0447\u0435\u043d\u0435.',
+  Medals: '\u041c\u0435\u0434\u0430\u043b\u0438', 'Daily performance awards': '\u0414\u043d\u0435\u0432\u043d\u0438 \u043d\u0430\u0433\u0440\u0430\u0434\u0438 \u0437\u0430 \u043f\u043e\u0441\u0442\u0438\u0436\u0435\u043d\u0438\u044f',
+}
+
+const originalText = new WeakMap<Node, string>()
+const originalAttributes = new WeakMap<Element, Map<string, string>>()
+
+function translateBuiltInText(root: HTMLElement, language: 'en' | 'bg') {
+  const dictionary = language === 'bg'
+    ? bgText
+    : Object.fromEntries(Object.entries(bgText).map(([english, bulgarian]) => [bulgarian, english]))
+  const translate = (value: string) => {
+    const trimmed = value.trim()
+    if (dictionary[trimmed]) return value.replace(trimmed, dictionary[trimmed])
+    return value.replace(/\p{L}+/gu, (word) => dictionary[word] ?? word)
+  }
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
+  let node: Node | null
+  while ((node = walker.nextNode())) {
+    if (!originalText.has(node)) originalText.set(node, node.textContent ?? '')
+    const source = originalText.get(node) ?? ''
+    const translated = language === 'bg' ? translate(source) : source
+    if (node.textContent !== translated) node.textContent = translated
+  }
+  for (const element of root.querySelectorAll<HTMLElement>('*')) {
+    let originals = originalAttributes.get(element)
+    if (!originals) {
+      originals = new Map<string, string>()
+      originalAttributes.set(element, originals)
+    }
+    for (const attribute of ['placeholder', 'aria-label', 'title']) {
+      const value = element.getAttribute(attribute)
+      if (value && !originals.has(attribute)) originals.set(attribute, value)
+      const source = originals.get(attribute)
+      if (source) {
+        const translated = language === 'bg' ? translate(source) : source
+        if (value !== translated) element.setAttribute(attribute, translated)
+      }
+    }
+  }
+}
+
 const navigation = [
   { name: 'Dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { name: 'Timer', label: 'Timer', icon: Clock3 },
@@ -81,6 +212,7 @@ function WorkspaceApp({ authSession, onLogout }: { authSession: AuthSession; onL
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
   const [timerFullscreenActive, setTimerFullscreenActive] = useState(false)
   const [pendingEvidenceTarget, setPendingEvidenceTarget] = useState<EvidenceDeepLinkTarget | null>(null)
+  const [language, setLanguage] = useState<'en' | 'bg'>(() => localStorage.getItem('swot-language') === 'bg' ? 'bg' : 'en')
   useSessionSync()
   const { setTheme } = useTheme()
   const meQuery = useQuery({
@@ -88,6 +220,18 @@ function WorkspaceApp({ authSession, onLogout }: { authSession: AuthSession; onL
     queryFn: ({ signal }) => getMe(signal),
   })
   useUiPersonalization(meQuery.data?.uiPreferences)
+
+  useEffect(() => {
+    localStorage.setItem('swot-language', language)
+    document.documentElement.lang = language
+    const root = document.querySelector<HTMLElement>('.app-surface')
+    if (!root) return
+    const update = () => translateBuiltInText(root, language)
+    update()
+    const observer = new MutationObserver(update)
+    observer.observe(root, { subtree: true, childList: true, characterData: true })
+    return () => observer.disconnect()
+  }, [language])
 
   useEffect(() => {
     const serverTheme = meQuery.data?.uiPreferences?.themePreset
@@ -295,7 +439,7 @@ function WorkspaceApp({ authSession, onLogout }: { authSession: AuthSession; onL
                   }}
                 >
                   <item.icon className="h-4 w-4 shrink-0" />
-                  <span className={cn(sidebarCollapsed && 'md:hidden')}>{item.label}</span>
+                  <span className={cn(sidebarCollapsed && 'md:hidden')}>{language === 'bg' ? bgText[item.label] : item.label}</span>
                 </Button>
               </motion.div>
             ))}
@@ -313,7 +457,18 @@ function WorkspaceApp({ authSession, onLogout }: { authSession: AuthSession; onL
               aria-label="Sign out"
             >
               <LogOut className="h-4 w-4" />
-              <span className={cn(sidebarCollapsed && 'md:hidden')}>Sign out</span>
+              <span className={cn(sidebarCollapsed && 'md:hidden')}>{language === 'bg' ? bgText['Sign out'] : 'Sign out'}</span>
+            </Button>
+            <Button
+              variant="ghost"
+              size={sidebarCollapsed ? 'icon' : 'sm'}
+              className={cn('w-full', sidebarCollapsed && 'md:w-9')}
+              onClick={() => setLanguage((current) => current === 'en' ? 'bg' : 'en')}
+              aria-label={language === 'en' ? 'Switch language to Bulgarian' : 'Switch language to English'}
+              title={language === 'en' ? 'Switch language to Bulgarian' : 'Switch language to English'}
+            >
+              <span aria-hidden="true">{language === 'en' ? 'BG' : 'EN'}</span>
+              <span className={cn(sidebarCollapsed && 'md:hidden')}>{language === 'en' ? 'Bulgarian' : 'English'}</span>
             </Button>
           </div>
         </motion.aside>
@@ -337,7 +492,7 @@ function WorkspaceApp({ authSession, onLogout }: { authSession: AuthSession; onL
               >
                 {sidebarCollapsed ? <PanelLeftOpen className="h-4 w-4" /> : <PanelLeftClose className="h-4 w-4" />}
               </Button>
-              <p className="text-sm font-medium text-muted-foreground">{navLabels[activeNav]}</p>
+              <p className="text-sm font-medium text-muted-foreground">{language === 'bg' ? bgText[navLabels[activeNav]] : navLabels[activeNav]}</p>
             </div>
 
             <div className="flex items-center gap-2 md:gap-3">
@@ -348,7 +503,7 @@ function WorkspaceApp({ authSession, onLogout }: { authSession: AuthSession; onL
                   setStartTimerSignal((current) => current + 1)
                 }}
               >
-                Start Timer
+                {language === 'bg' ? bgText['Start Timer'] : 'Start Timer'}
               </Button>
               <Button variant="outline" size="icon" onClick={() => setShortcutsOpen(true)} aria-label="Show keyboard shortcuts">
                 ?
