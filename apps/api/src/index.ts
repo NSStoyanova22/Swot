@@ -31,6 +31,7 @@ import { getCurrentUserId, registerAuthenticationGuard } from "./request-identit
 import { ensureStreakTables, getStreakOverview, recomputeAndStoreStreak } from "./streak.js";
 import { ensureAdaptiveTimerTables, getAdaptiveEnabled, getTimerRecommendation, setAdaptiveEnabled } from "./timer-adaptive.js";
 import { ensureLegacyImportTable, getLegacyImportStatus, importLegacyData, LEGACY_USER_ID } from "./legacy-import.js";
+import { toPublicSettings, toPublicTarget, toPublicUser } from "./user-dto.js";
 
 const app = Fastify({
   logger: {
@@ -52,6 +53,20 @@ const app = Fastify({
       },
     },
   },
+});
+
+const requestStartedAt = new WeakMap<object, bigint>();
+app.addHook("onRequest", async (request) => {
+  requestStartedAt.set(request, process.hrtime.bigint());
+});
+app.addHook("onSend", async (request, reply) => {
+  const startedAt = requestStartedAt.get(request);
+  if (startedAt === undefined) return;
+  const durationMs = Number(process.hrtime.bigint() - startedAt) / 1_000_000;
+  reply.header("Server-Timing", `app;dur=${durationMs.toFixed(1)}`);
+  if (durationMs >= 500) {
+    request.log.warn({ durationMs: Math.round(durationMs), route: request.routeOptions.url }, "Slow API request");
+  }
 });
 
 const corsOrigins = process.env.CORS_ORIGIN?.split(",")
@@ -95,25 +110,21 @@ await app.register(authRoutes, { allowedOrigins: corsOrigins, secureCookies: pro
 app.get("/me", async () => {
   const me = await prisma.user.findUnique({
     where: { id: getCurrentUserId() },
-    include: { settings: true, targets: true },
+    select: { id: true, name: true, createdAt: true, settings: true, targets: true },
   });
   if (!me) return me;
 
-  const adaptiveEnabled = await getAdaptiveEnabled(getCurrentUserId());
-  const uiPreferences = await getUiPreferences(getCurrentUserId());
-  const ignoredShkoloSubjects = await getIgnoredShkoloSubjects(getCurrentUserId());
-  const riskSettings = await getGradeRiskSettings(getCurrentUserId());
-  const celebrationSettings = await getCelebrationSettings(getCurrentUserId());
+  const [adaptiveEnabled, uiPreferences, ignoredShkoloSubjects, riskSettings, celebrationSettings] = await Promise.all([
+    getAdaptiveEnabled(getCurrentUserId()),
+    getUiPreferences(getCurrentUserId()),
+    getIgnoredShkoloSubjects(getCurrentUserId()),
+    getGradeRiskSettings(getCurrentUserId()),
+    getCelebrationSettings(getCurrentUserId()),
+  ]);
   return {
-    ...me,
-    settings: me.settings
-      ? {
-          ...me.settings,
-          adaptiveEnabled,
-          ...riskSettings,
-          ...celebrationSettings,
-        }
-      : null,
+    ...toPublicUser(me),
+    settings: toPublicSettings(me.settings, { adaptiveEnabled, ...riskSettings, ...celebrationSettings }),
+    targets: me.targets.map(toPublicTarget),
     uiPreferences,
     ignoredShkoloSubjects,
   };
@@ -466,19 +477,13 @@ app.put("/me/preferences", async (req, reply) => {
   await recomputeAndStoreProductivity(getCurrentUserId());
   const me = await prisma.user.findUnique({
     where: { id: getCurrentUserId() },
-    include: { settings: true, targets: true },
+    select: { id: true, name: true, createdAt: true, settings: true, targets: true },
   });
   if (!me) return me;
   return {
-    ...me,
-    settings: me.settings
-      ? {
-          ...me.settings,
-          adaptiveEnabled,
-          ...riskSettings,
-          ...celebrationSettings,
-        }
-      : null,
+    ...toPublicUser(me),
+    settings: toPublicSettings(me.settings, { adaptiveEnabled, ...riskSettings, ...celebrationSettings }),
+    targets: me.targets.map(toPublicTarget),
     uiPreferences,
     ignoredShkoloSubjects,
   };

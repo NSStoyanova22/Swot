@@ -14,6 +14,25 @@ type ApiRequestOptions = {
   signal?: AbortSignal
 }
 
+const REQUEST_TIMEOUT_MS = 30_000
+
+function createRequestSignal(signal?: AbortSignal) {
+  const controller = new AbortController()
+  const timeoutId = globalThis.setTimeout(() => controller.abort(new Error('Request timed out')), REQUEST_TIMEOUT_MS)
+  const abort = () => controller.abort(signal?.reason)
+
+  if (signal?.aborted) abort()
+  else signal?.addEventListener('abort', abort, { once: true })
+
+  return {
+    signal: controller.signal,
+    cleanup: () => {
+      globalThis.clearTimeout(timeoutId)
+      signal?.removeEventListener('abort', abort)
+    },
+  }
+}
+
 export class ApiError extends Error {
   status: number
   details?: unknown
@@ -43,16 +62,21 @@ function buildUrl(path: string, query?: ApiRequestOptions['query']) {
 
 export async function apiRequest<T>(path: string, options: ApiRequestOptions = {}): Promise<T> {
   const { method = 'GET', query, body, headers, signal } = options
-  const requestInit = createRequestInit({ method, body, headers, signal })
-  const response = await fetch(buildUrl(path, query), requestInit)
+  const requestSignal = createRequestSignal(signal)
+  try {
+    const requestInit = createRequestInit({ method, body, headers, signal: requestSignal.signal })
+    const response = await fetch(buildUrl(path, query), requestInit)
 
-  const contentType = response.headers.get('content-type')
-  const isJson = contentType?.includes('application/json')
-  const payload = isJson ? await response.json() : await response.text()
+    const contentType = response.headers.get('content-type')
+    const isJson = contentType?.includes('application/json')
+    const payload = isJson ? await response.json() : await response.text()
 
-  if (!response.ok) {
-    throw new ApiError(`Request failed with status ${response.status}`, response.status, payload)
+    if (!response.ok) {
+      throw new ApiError(`Request failed with status ${response.status}`, response.status, payload)
+    }
+
+    return payload as T
+  } finally {
+    requestSignal.cleanup()
   }
-
-  return payload as T
 }

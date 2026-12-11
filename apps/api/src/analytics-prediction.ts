@@ -104,8 +104,10 @@ export async function getAnalyticsPrediction(userId: string): Promise<AnalyticsP
     },
   })
 
-  const streak = await getStreakOverview(userId, 30)
-  const productivity = await getProductivityOverview(userId, 14)
+  const [streak, productivity] = await Promise.all([
+    getStreakOverview(userId, 30),
+    getProductivityOverview(userId, 14),
+  ])
 
   const latestSessionTs =
     sessions.length > 0 ? new Date(sessions[sessions.length - 1]!.startTime).getTime() : 0

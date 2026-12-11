@@ -183,6 +183,7 @@ export function DashboardPage({
   const monthStart = new Date(todayStart.getFullYear(), todayStart.getMonth(), 1)
 
   const sessions = sessionsQuery.data ?? []
+  const essentialLoading = sessionsQuery.isPending || meQuery.isPending
   const metrics = useMemo(() => {
     const todayMinutes = sumSessions(sessions, todayStart, tomorrow)
     const weekMinutes = sumSessions(sessions, weekStart, tomorrow)
@@ -340,7 +341,7 @@ export function DashboardPage({
     today: (
       <Tile
         title="Today Minutes"
-        value={formatMinutes(metrics.todayMinutes)}
+        value={essentialLoading ? 'Loading…' : formatMinutes(metrics.todayMinutes)}
         description={`Target: ${formatMinutes(todayTarget)}`}
         icon={Timer}
         extra={
@@ -359,7 +360,7 @@ export function DashboardPage({
     week: (
       <Tile
         title="Week Minutes"
-        value={formatMinutes(metrics.weekMinutes)}
+        value={sessionsQuery.isPending ? 'Loading…' : formatMinutes(metrics.weekMinutes)}
         description="Monday to today"
         icon={CalendarDays}
       />
@@ -367,7 +368,7 @@ export function DashboardPage({
     month: (
       <Tile
         title="Month Minutes"
-        value={formatMinutes(metrics.monthMinutes)}
+        value={sessionsQuery.isPending ? 'Loading…' : formatMinutes(metrics.monthMinutes)}
         description="Current month total"
         icon={Goal}
       />
@@ -375,7 +376,7 @@ export function DashboardPage({
     streak: (
       <Tile
         title="Streak"
-        value={`${streak?.currentStreak ?? 0} day${(streak?.currentStreak ?? 0) === 1 ? '' : 's'}`}
+        value={streakQuery.isPending ? 'Loading…' : `${streak?.currentStreak ?? 0} day${(streak?.currentStreak ?? 0) === 1 ? '' : 's'}`}
         description={`Longest: ${streak?.longestStreak ?? 0} • Missed: ${streak?.missedDays ?? 0}`}
         icon={Flame}
       />
@@ -383,7 +384,7 @@ export function DashboardPage({
     productivity: (
       <Tile
         title="Productivity"
-        value={`${productivityQuery.data?.todayScore ?? 0}/100`}
+        value={productivityQuery.isPending ? 'Loading…' : `${productivityQuery.data?.todayScore ?? 0}/100`}
         description={`Weekly avg: ${Math.round(productivityQuery.data?.weeklyAverage ?? 0)}`}
         icon={Goal}
         extra={
@@ -404,7 +405,7 @@ export function DashboardPage({
     prediction: (
       <Tile
         title="Tomorrow Prediction"
-        value={formatMinutes(predictionQuery.data?.predictedMinutes ?? 0)}
+        value={predictionQuery.isPending ? 'Loading…' : formatMinutes(predictionQuery.data?.predictedMinutes ?? 0)}
         description={`Study probability: ${Math.round((predictionQuery.data?.studyProbability ?? 0) * 100)}%`}
         icon={Sparkles}
         extra={
@@ -571,6 +572,11 @@ export function DashboardPage({
       </div>
 
       <div className="space-y-3">
+        {sessionsQuery.isError || meQuery.isError || streakQuery.isError || productivityQuery.isError || predictionQuery.isError ? (
+          <p role="alert" className="text-sm text-muted-foreground">
+            Some dashboard data could not be loaded. The available sections remain usable; retry from the affected page if needed.
+          </p>
+        ) : null}
         <section aria-label="Study overview" className="rounded-2xl border border-border/60 bg-card/60 px-4 py-2 md:px-6">
           <div className="grid grid-cols-1 items-start gap-x-6 sm:grid-cols-2 xl:grid-cols-3">
             {summaryWidgets.map((widget) => {

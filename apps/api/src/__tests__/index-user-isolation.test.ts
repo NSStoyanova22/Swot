@@ -66,6 +66,8 @@ test("index-mounted endpoints enforce sessions and isolate preferences, derived 
   assert.equal(meASecondDevice.json().uiPreferences?.themePreset, "midnight");
   assert.equal(meASecondDevice.json().uiPreferences?.accentColor, "#2563eb");
   assert.equal(meA.json().settings.userId, a.id);
+  assert.equal("passwordHash" in meA.json(), false, "/me must not expose passwordHash");
+  assert.equal("email" in meA.json(), false, "/me must not expose account email");
   assert.notEqual(meB.json().settings?.cutoffTime, "22:00");
   assert.notEqual(meB.json().uiPreferences?.workspaceName, marker + " private");
 
@@ -75,6 +77,7 @@ test("index-mounted endpoints enforce sessions and isolate preferences, derived 
     assert.equal(responseA.statusCode, 200, `${url}: ${responseA.body}`);
     assert.equal(responseB.statusCode, 200, `${url}: ${responseB.body}`);
     assert.ok(!JSON.stringify(responseB.json()).includes(marker), `${url} leaked account A preferences`);
+    assert.equal(JSON.stringify(responseA.json()).includes("passwordHash"), false, `${url} exposed passwordHash`);
   }
   assert.notDeepEqual((await req(tokenA, "GET", "/productivity")).json(), (await req(tokenB, "GET", "/productivity")).json());
   assert.equal((await req(tokenA, "GET", "/calendar.ics")).statusCode, 401, "session cookies must not authorize calendar feeds");
